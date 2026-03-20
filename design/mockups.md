@@ -1,45 +1,39 @@
-# Project_Name_Here
+# Campus Buddy
 
-## Our Group
-- 
-- 
-- 
--
+## 4
+- Ishaan Chitre
+- Mia Liang
+- Jordan Adams
+- Jon Caiazzo
 
-- class section (9:55am or 1:15pm)
-- group name 
+- class section (1:15pm)
+- Campus Buddy
 
 ---
 ## Splash page
 
-Upload image to `/images/` and link it below:
-
-`![Group Photo](../images/splash-mockup.jpg)`
+`![Group Photo](../images/landing_page.jpeg)`
 
 
 ---
 
 ## Non-authenticated view
 
-Upload image to `/images/` and link it below:
-
-`![Unauthenticated View](../images/non-authenticated.jpg)`
+`![Unauthenticated View](../images/Log_In_Page.jpeg)`
 
 ---
 
 ## Authenticated view
 
-Upload image to `/images/` and link it below:
-
-`![Authenticated View](../images/authenticated.jpg)`
+`![Authenticated View](../images/authenticated_user.jpeg)`
+`![Authenticated View](../images/all-users2.jpeg)`
+`![Authenticated View](../images/all-users.jpeg)`
 
 
 ---
 
 ## Add/Edit Form
 
-Upload image to `/images/` and link it below:
-
-`![Form View](../images/form-view.jpg)`
+`![Form View](../images/form_view.jpeg)`
 
 ---
