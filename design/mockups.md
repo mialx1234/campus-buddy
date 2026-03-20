@@ -3,7 +3,7 @@
 ## 4
 - Ishaan Chitre
 - Mia Liang
-- Jordan Adams
+- Jordon Adams
 - Jon Caiazzo
 
 - class section (1:15pm)
