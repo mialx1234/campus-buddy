@@ -1,8 +1,8 @@
 # Weekly Status Report
 
-**Project Name:**  
-**Group Name:**  
-**Project Manager:**  
+**Project Name: Campus Buddy**
+**Group Name: Campus Buddy**  
+**Project Manager: Jordon Adams**  
 
 
 ---
@@ -16,16 +16,16 @@ Upload image to `/images/` and link it below:
 ## Progress Summary - **Week #1:**  Monday, March 16th -  Sunday, March 22nd
 
 ** What we completed this week:**  
-- 
--  
+-  Created a mock up design for out front-end UI using figma
+-  Discussed how to fairly split up work for the actual implementation of front-end UI, while setting clear expectations for each members contributions.
 
 ** Issues / blockers encountered:**  
--  
--  
+-  No member was familiar with using Figma, but with some research, we were able to use the application with ease to create our front end UI mockups.
+-  We discussed possible issues about storing user information and are contemplating about what route we will take to be able to store information.
 
 ** Goals for next week:**  
--  
--  
+-  A functional front-end UI will be completed while also allowing room for improvements to be made later on if needed.
+-  We will discuss expectations for the end result of our project and possible design changes to allow for a more functional website.
 
 ---
 
