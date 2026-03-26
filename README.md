@@ -1,5 +1,5 @@
 [![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/ei0W76UG)
-# Project_Name_Here
+# Campus Buddy
 
 ##  Overview
 
@@ -8,14 +8,14 @@ Our team collaboratively designed, developed, and deployed this full-stack web a
 
 ---
 
-## Our Team - Group_Name_Here 
+## Our Team - Campus Buddy
 
-| Member Name      | GitHub Username      | Role          |
-|------------------|----------------------|---------------|
-|                  |                      | Project Leader  |
-|                  |                      | Project Manager   |
-|                  |                      | Communication Leader    |
-|                  |                      | GitHub Captain |
+| Member Name      | GitHub Username      | Role               |
+|------------------|----------------------|--------------------|
+|Mia Liang         |mialx1234             |Project Leader      |
+|Jordon Adams      |jordonadams04         |Project Manager     |
+|Ishaan Chitre     |ishaanchitre12        |Communication Leader|
+|Jon Caiazzo       |Jon-C12               |GitHub Captain      |
 
 ---
 
