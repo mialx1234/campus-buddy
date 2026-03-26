@@ -1,5 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import Navbar from "../components/Navbar";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 
 const coursesData = {
@@ -94,6 +97,39 @@ const coursesData = {
 }
 
 export default function CoursesPage() {
+  const [selectedDepartment, setSelectedDepartment] = useState<string>("All");
+  
+  // Get unique departments from courses data
+  const departments = ["All", ...new Set(
+    Object.values(coursesData).flatMap(level => 
+      level.courses.map(course => course.courseCode.split(' ')[0])
+    )
+  )];
+
+  // Filter courses based on selected department
+  const getFilteredCourses = () => {
+    if (selectedDepartment === "All") {
+      return coursesData;
+    }
+    
+    const filtered: Record<string, { subtitle: string; courses: typeof coursesData["1000 Level"]["courses"] }> = {};
+    
+    Object.entries(coursesData).forEach(([level, data]) => {
+      const filteredCourses = data.courses.filter(course => 
+        course.courseCode.startsWith(selectedDepartment)
+      );
+      
+      if (filteredCourses.length > 0) {
+        filtered[level] = {
+          subtitle: data.subtitle,
+          courses: filteredCourses
+        };
+      }
+    });
+    
+    return filtered;
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
@@ -101,9 +137,27 @@ export default function CoursesPage() {
       <main className="container mx-auto px-4 py-8">
         {/* Page Header */}
         <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <BookOpen className="h-8 w-8 text-foreground" />
-            <h1 className="text-3xl font-bold text-foreground">Course Directory</h1>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-3">
+              <BookOpen className="h-8 w-8 text-foreground" />
+              <h1 className="text-3xl font-bold text-foreground">Course Directory</h1>
+            </div>
+            
+            {/* Filter Section */}
+            <div className="flex items-center gap-3">
+              <Filter className="h-5 w-5 text-muted-foreground" />
+              <select
+                value={selectedDepartment}
+                onChange={(e) => setSelectedDepartment(e.target.value)}
+                className="rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-uga-red"
+              >
+                {departments.map(dept => (
+                  <option key={dept} value={dept}>
+                    {dept === "All" ? "All Departments" : dept}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <p className="text-muted-foreground">
             Browse courses by level and join the discussion
@@ -111,7 +165,7 @@ export default function CoursesPage() {
         </div>
 
         {/* Course Levels */}
-        {Object.entries(coursesData).map(([level, data]) => (
+        {Object.entries(getFilteredCourses()).map(([level, data]) => (
           <CourseLevelSection
             key={level}
             level={level}
