@@ -86,3 +86,86 @@ export const topProfessors = [
     reviews: 145,
   },
 ];
+
+export const miniCoursesTopics = [
+  "All Topics",
+  "Web Development",
+  "Cybersecurity",
+  "AI/ML",
+  "Math Help",
+  "Data Structures",
+  "Algorithms",
+  "Career Advice",
+  "Study Groups",
+];
+
+export const miniCourses = [
+  {
+    id: 1,
+    title: "React Hooks Complete Guide",
+    description: "Master React Hooks with practical examples and best practices",
+    author: "alex_dev",
+    views: 1247,
+    duration: "12:45",
+    tags: ["Web Development", "React", "JavaScript"],
+    topic: "Web Development",
+  },
+  {
+    id: 2,
+    title: "SQL Fundamentals for Beginners",
+    description: "Learn database design and SQL queries from scratch",
+    author: "database_pro",
+    views: 892,
+    duration: "12:45",
+    tags: ["Databases", "SQL", "Backend"],
+    topic: "Web Development",
+    preview: true,
+  },
+  {
+    id: 3,
+    title: "Data Structures: Binary Trees Explained",
+    description: "Deep dive into binary trees with visualization and coding examples",
+    author: "algo_master",
+    views: 2103,
+    duration: "12:45",
+    tags: ["Data Structures", "Algorithms", "CS Fundamentals"],
+    topic: "Data Structures",
+  },
+  {
+    id: 4,
+    title: "Python Machine Learning Basics",
+    description: "Introduction to ML with scikit-learn and practical projects",
+    author: "ml_student",
+    views: 1567,
+    duration: "12:45",
+    tags: ["AI/ML", "Python", "Data Science"],
+    topic: "AI/ML",
+  },
+  {
+    id: 5,
+    title: "Cybersecurity 101: Protecting Your Code",
+    description: "Essential security practices every developer should know",
+    author: "security_dawg",
+    views: 734,
+    duration: "12:45",
+    tags: ["Cybersecurity", "Best Practices"],
+    topic: "Cybersecurity",
+  },
+  {
+    id: 6,
+    title: "Git & GitHub Workflow Tutorial",
+    description: "Master version control for team projects",
+    author: "version_ctrl",
+    views: 1856,
+    duration: "12:45",
+    tags: ["Tools", "Git", "Collaboration"],
+    topic: "Web Development",
+  },
+];
+
+export const popularMiniCourses = [
+  { id: 1, title: "React Hooks Complete Guide", author: "alex_dev", views: 1247, tag: "Web Development" },
+  { id: 2, title: "SQL Fundamentals for Beginners", author: "database_pro", views: 892, tag: "Databases" },
+  { id: 3, title: "Data Structures: Binary Trees...", author: "algo_master", views: 2103, tag: "Data Structures" },
+  { id: 4, title: "Python Machine Learning Basics", author: "ml_student", views: 1567, tag: "AI/ML" },
+];
