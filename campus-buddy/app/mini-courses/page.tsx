@@ -116,6 +116,11 @@ function PopularCard({ course }: { course: PopularMiniCourse }) {
 export default function MiniCoursesPage() {
   const [activeTopic, setActiveTopic] = useState("All Topics");
   const [search, setSearch] = useState("");
+  const [isLoggedIn, setIsLoggedIn] = useState(false); // Define isLoggedIn here
+
+  const handleLogin = () => {
+    setIsLoggedIn(true);
+  }
 
   const filtered = miniCourses.filter(c => {
     const matchTopic = activeTopic === "All Topics" || c.topic === activeTopic;
@@ -129,7 +134,7 @@ export default function MiniCoursesPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navbar />
+      <Navbar isLoggedIn={isLoggedIn} onLoginClick={handleLogin} />
       <main className="container mx-auto px-4 py-8 max-w-7xl">
         {/* Hero Banner */}
         <div className="bg-card border-b border-border p-8 mb-8 rounded-lg">
