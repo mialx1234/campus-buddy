@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import Navbar from "../components/Navbar.tsx"; // adjust path if needed
+import Navbar from "../components/Navbar.tsx";
 import Link from "next/link";
 
 export default function LoginPage() {
