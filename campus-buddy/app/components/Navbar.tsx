@@ -1,27 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Image from "next/image";
 
-const Navbar = () => {
+interface NavbarProps {
+  isLoggedIn: boolean;
+  onLoginClick: () => void;
+}
+
+const Navbar = ({ isLoggedIn, onLoginClick }: NavbarProps) => {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    setMounted(true);
-    setIsLoggedIn(localStorage.getItem("loggedIn") === "true");
-  }, []);
-
-  const handleLogout = () => {
-    localStorage.removeItem("loggedIn");
-    setIsLoggedIn(false);
-    router.push("/");
-  };
-
-  if (!mounted) return null;
 
   return (
     <nav className="flex min-h-[80px] items-center justify-between border-b border-gray-100 bg-white px-13 py-4">
@@ -31,9 +20,11 @@ const Navbar = () => {
         className="group flex items-center gap-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
       >
         <div className="h-16 w-16 overflow-hidden rounded-xl shadow-sm transition-all duration-200 group-hover:shadow-md">
-          <img
+          <Image
             src="/images/logo.svg"
             alt="CampusBuddy Logo"
+            width={64}
+            height={64}
             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
           />
         </div>
@@ -60,7 +51,7 @@ const Navbar = () => {
         </div>
       </div>
 
-      {/* Courses and Mini-Courses*/}
+      {/* Right Side */}
       <div className="flex items-center gap-4">
         <Link
           href="/courses"
@@ -77,28 +68,20 @@ const Navbar = () => {
         </Link>
 
         {isLoggedIn ? (
-          <div className="ml-4 flex items-center gap-3">
-            <Link href="/profile">
-              <button className="rounded-xl border border-[#bb0d2f] px-6 py-2.5 text-base font-bold text-[#bb0d2f] transition-colors hover:bg-[#fef2f2]">
-                Profile
-              </button>
-            </Link>
-
-            <button
-              onClick={handleLogout}
-              className="rounded-xl bg-[#bb0d2f] px-6 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]"
-            >
-              Logout
-            </button>
-          </div>
+          <button
+            type="button"
+            className="ml-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#f3d9de] text-sm font-bold text-[#bb0d2f] shadow-sm transition hover:scale-[1.03]"
+          >
+            ML
+          </button>
         ) : (
-          <div className="ml-4">
-            <Link href="/login">
-              <button className="rounded-xl bg-[#bb0d2f] px-8 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]">
-                Log In
-              </button>
-            </Link>
-          </div>
+          <button
+            type="button"
+            onClick={onLoginClick}
+            className="ml-4 rounded-xl bg-[#bb0d2f] px-8 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]"
+          >
+            Log In
+          </button>
         )}
       </div>
     </nav>
