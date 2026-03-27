@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar";
 import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 
+
 const coursesData = {
   "1000 Level": {
     subtitle: "Foundational Courses",
@@ -98,7 +99,11 @@ const coursesData = {
 
 export default function CoursesPage() {
   const [selectedDepartment, setSelectedDepartment] = useState<string>("All");
-  
+    const [isLoggedIn, setIsLoggedIn] = useState(false); // Define isLoggedIn here
+
+  const handleLogin = () => {
+    setIsLoggedIn(true);
+  }
   // Get unique departments from courses data
   const departments = ["All", ...new Set(
     Object.values(coursesData).flatMap(level => 
@@ -132,7 +137,7 @@ export default function CoursesPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navbar />
+      <Navbar isLoggedIn={isLoggedIn} onLoginClick={handleLogin} />
 
       <main className="container mx-auto px-4 py-8">
         {/* Page Header */}
