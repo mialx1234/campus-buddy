@@ -85,7 +85,7 @@ export default function Home() {
       <Navbar isLoggedIn={isLoggedIn} onLoginClick={handleLogin} />
 
       {/* Landing */}
-      <section className="w-full bg-[#990e2a]">
+      <section className="w-full bg-[#BA0C2F]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-10 py-20">
           <div className="max-w-xl text-white">
             <h1 className="text-5xl font-bold leading-tight">

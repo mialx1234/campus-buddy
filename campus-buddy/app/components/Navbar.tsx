@@ -70,7 +70,7 @@ const Navbar = ({ isLoggedIn, onLoginClick }: NavbarProps) => {
         {isLoggedIn ? (
           <button
             type="button"
-            className="ml-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#f3d9de] text-sm font-bold text-[#bb0d2f] shadow-sm transition hover:scale-[1.03]"
+            className="ml-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#BA0C2F] text-sm font-bold text-[#bb0d2f] shadow-sm transition hover:scale-[1.03]"
           >
             ML
           </button>
