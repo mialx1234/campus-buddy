@@ -1,5 +1,7 @@
-import React from "react";
-import { ArrowBigUp } from "lucide-react";
+"use client";
+
+import Image from "next/image";
+import { MessageCircle, ArrowUp } from "lucide-react";
 
 interface DiscussionCardProps {
   title: string;
@@ -21,35 +23,47 @@ const DiscussionCard = ({
   tags,
 }: DiscussionCardProps) => {
   return (
-    <div className="flex gap-6 p-8 bg-white border border-gray-100 rounded-[2rem] shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-md">
-      <div className="flex flex-col items-center gap-1 text-gray-800">
-        <button className="rounded-md p-1 transition hover:bg-gray-100">
-          <ArrowBigUp className="h-8 w-8 text-[#ba1a30]" />
-        </button>
-        <span className="text-xl font-bold">{votes}</span>
+    <div className="rounded-[2rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:shadow-md">
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Image
+            src="/images/profile-placeholder.png"
+            width={44}
+            height={44}
+            alt={`${author} profile`}
+            className="h-11 w-11 rounded-full object-cover"
+          />
+
+          <div>
+            <p className="text-sm font-semibold text-[#111827]">{author}</p>
+            <p className="text-xs text-[#6b7280]">{timeAgo}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 text-sm font-semibold text-[#6b7280]">
+          <ArrowUp className="h-4 w-4 text-[#c10022]" />
+          <span>{votes}</span>
+        </div>
       </div>
 
-      <div className="flex-1">
-        <h2 className="mb-3 text-[20px] font-bold text-[#0f172a]">{title}</h2>
+      <h3 className="text-xl font-bold text-[#0f172a]">{title}</h3>
 
-        <p className="mb-5 text-lg text-[#64748b]">{description}</p>
+      <p className="mt-3 text-base leading-7 text-[#4b5563]">{description}</p>
 
-        <div className="mb-5 flex items-center gap-4 text-base text-[#64748b]">
-          <span className="font-semibold text-[#ba1a30]">{author}</span>
-          <span>{timeAgo}</span>
-          <span>{commentCount} comments</span>
-        </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            className="rounded-full bg-[#fdf2f4] px-3 py-1 text-xs font-semibold text-[#c10022]"
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
 
-        <div className="flex gap-3">
-          {tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-lg bg-[#fef2f2] px-4 py-1.5 text-sm font-bold text-[#ba1a30]"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
+      <div className="mt-5 flex items-center gap-2 text-sm text-[#6b7280]">
+        <MessageCircle className="h-4 w-4" />
+        <span>{commentCount} comments</span>
       </div>
     </div>
   );
