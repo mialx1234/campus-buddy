@@ -25,6 +25,7 @@ const Navbar = () => {
 
   return (
     <nav className="flex min-h-[80px] items-center justify-between border-b border-gray-100 bg-white px-13 py-4">
+      {/* Logo */}
       <Link
         href="/"
         className="group flex items-center gap-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
@@ -42,6 +43,7 @@ const Navbar = () => {
         </span>
       </Link>
 
+      {/* Search Bar */}
       <div className="max-w-2xl flex-grow px-12">
         <div
           className={`relative rounded-xl border transition-all duration-200 ${
@@ -58,6 +60,7 @@ const Navbar = () => {
         </div>
       </div>
 
+      {/* Courses and Mini-Courses*/}
       <div className="flex items-center gap-4">
         <Link
           href="/courses"
