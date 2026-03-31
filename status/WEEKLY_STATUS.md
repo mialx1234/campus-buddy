@@ -32,16 +32,16 @@ Upload image to `/images/` and link it below:
 ## Progress Summary - **Week #2:**  Monday, March 23rd -  Sunday, March 29th
 
 ** What we completed this week:**  
-- 
--  
+-  We divided up the different components of the front-end UI and each worked on and developed our designated sections to offer a fully functional front-end UI.
+-  We worked together to decide upon design choices for our front-end UI, and frequently asked each other for input and opinions on each section of the front-end.
 
 ** Issues / blockers encountered:**  
--  
--  
+-  Came across issues with the navbar rendering correctly on certain pages, but quickly resolved the issue with some minor changes to the code.
+-  Came across some issues with certain buttons functioning properly, but fixed the issues promptly after discovery of the bug.
 
 ** Goals for next week:**  
--  
--  
+-  We plan to start working on authentification in the back-end to allow for secure access for logged-in users.
+-  We plan to work on proper error handling and also plan to create the custom webpage for "Page not found".
 
 ---
 
