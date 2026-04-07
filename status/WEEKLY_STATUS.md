@@ -48,16 +48,16 @@ Upload image to `/images/` and link it below:
 ## Progress Summary - **Week #3:**  Monday, March 30th -  Sunday, April 5th
 
 ** What we completed this week:**  
-- 
--  
+- Although we have not permanently added any changes, we have came up with a plan and some ideas on how we want to implement the authentification.
+- We fixed any bugs that we came across, and also came up with a design on how we want our "Page not found" webpage to appear.
 
 ** Issues / blockers encountered:**  
--  
--  
+-  We had difficulties on agreeing upon how we wanted to design the "Page not found" webpage, but finally came into an agreement.
+-  While attempting to add in the authentication feature, we came across some issues in regard to storing the user information.
 
 ** Goals for next week:**  
--  
--  
+-  Try to establish a working database for the website.
+-  Plan to finalize backend code for the website.
 
 ---
 
