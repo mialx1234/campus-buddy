@@ -11,6 +11,8 @@ export default function ProfilePage() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("posts");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
     setMounted(true);
@@ -18,7 +20,14 @@ export default function ProfilePage() {
     const loggedIn = localStorage.getItem("loggedIn");
     if (loggedIn !== "true") {
       router.push("/login");
+      return;
     }
+
+    const storedUsername = localStorage.getItem("username");
+    const storedEmail = localStorage.getItem("email");
+
+    if (storedUsername) setUsername(storedUsername);
+    if (storedEmail) setEmail(storedEmail);
   }, [router]);
 
   if (!mounted) return null;
@@ -28,7 +37,7 @@ export default function ProfilePage() {
       title: "Best way to prepare for the CSCI 1302 final exam?",
       description:
         "Does anyone have tips for studying for the final? What topics should I focus on?",
-      author: "Sarah Johnson",
+      author: username || "CampusBuddy User",
       timeAgo: "2 hours ago",
       commentCount: 23,
       votes: 47,
@@ -65,8 +74,7 @@ export default function ProfilePage() {
     <div className="flex min-h-screen flex-col bg-[#f8fafc]">
       <Navbar />
 
-      <main className="flex-1 mx-auto max-w-7xl px-6 py-8">
-        {/* PROFILE HEADER */}
+      <main className="mx-auto max-w-7xl flex-1 px-6 py-8">
         <section className="mb-8 rounded-[2rem] border border-gray-100 bg-white p-8 shadow-sm">
           <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
@@ -81,11 +89,13 @@ export default function ProfilePage() {
 
               <div>
                 <h1 className="text-4xl font-extrabold text-[#0f172a]">
-                  Sarah Johnson
+                  {username || "CampusBuddy User"}
                 </h1>
-                <p className="text-[#64748b] mt-1">u/sarah_dawg</p>
+                <p className="mt-1 text-[#64748b]">
+                  {email || "No email available"}
+                </p>
 
-                <p className="mt-4 text-[#475569] max-w-3xl">
+                <p className="mt-4 max-w-3xl text-[#475569]">
                   CS Major &apos;25 | Passionate about web development and AI |
                   Always happy to help fellow Dawgs!
                 </p>
@@ -101,41 +111,37 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          {/* STATS */}
-          <div className="mt-10 grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-[#f8fafc] rounded-2xl p-6 text-center">
+          <div className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
               <p className="text-3xl font-extrabold">47</p>
-              <p className="text-sm text-[#64748b] mt-2">Posts</p>
+              <p className="mt-2 text-sm text-[#64748b]">Posts</p>
             </div>
 
-            <div className="bg-[#f8fafc] rounded-2xl p-6 text-center">
+            <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
               <p className="text-3xl font-extrabold">234</p>
-              <p className="text-sm text-[#64748b] mt-2">Comments</p>
+              <p className="mt-2 text-sm text-[#64748b]">Comments</p>
             </div>
 
-            <div className="bg-[#f8fafc] rounded-2xl p-6 text-center">
+            <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
               <p className="text-3xl font-extrabold">12</p>
-              <p className="text-sm text-[#64748b] mt-2">Resources</p>
+              <p className="mt-2 text-sm text-[#64748b]">Resources</p>
             </div>
 
-            <div className="bg-[#f8fafc] rounded-2xl p-6 text-center">
+            <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
               <p className="text-3xl font-extrabold">3</p>
-              <p className="text-sm text-[#64748b] mt-2">Mini-Courses</p>
+              <p className="mt-2 text-sm text-[#64748b]">Mini-Courses</p>
             </div>
           </div>
         </section>
 
-        {/* MAIN CONTENT */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* LEFT */}
+        <section className="grid grid-cols-1 gap-8 lg:grid-cols-3">
           <div className="lg:col-span-2">
-            {/* TABS */}
-            <div className="mb-6 flex bg-white border border-gray-100 p-2 rounded-2xl">
+            <div className="mb-6 flex rounded-2xl border border-gray-100 bg-white p-2">
               <button
                 onClick={() => setActiveTab("posts")}
-                className={`flex-1 px-4 py-3 rounded-xl font-bold text-sm ${
+                className={`flex-1 rounded-xl px-4 py-3 text-sm font-bold ${
                   activeTab === "posts"
-                    ? "bg-[#fef2f2] border border-[#bb0d2f] text-[#bb0d2f]"
+                    ? "border border-[#bb0d2f] bg-[#fef2f2] text-[#bb0d2f]"
                     : "text-[#475569]"
                 }`}
               >
@@ -144,20 +150,19 @@ export default function ProfilePage() {
 
               <button
                 onClick={() => setActiveTab("saved")}
-                className="flex-1 px-4 py-3 rounded-xl text-sm font-bold text-[#475569]"
+                className="flex-1 rounded-xl px-4 py-3 text-sm font-bold text-[#475569]"
               >
                 Saved Resources
               </button>
 
               <button
                 onClick={() => setActiveTab("mini")}
-                className="flex-1 px-4 py-3 rounded-xl text-sm font-bold text-[#475569]"
+                className="flex-1 rounded-xl px-4 py-3 text-sm font-bold text-[#475569]"
               >
                 Mini-Courses
               </button>
             </div>
 
-            {/* POSTS */}
             <div className="space-y-5">
               {activeTab === "posts" &&
                 posts.map((post, index) => (
@@ -174,30 +179,28 @@ export default function ProfilePage() {
                 ))}
 
               {activeTab === "saved" && (
-                <div className="bg-white p-6 rounded-2xl text-gray-500">
+                <div className="rounded-2xl bg-white p-6 text-gray-500">
                   No saved resources yet.
                 </div>
               )}
 
               {activeTab === "mini" && (
-                <div className="bg-white p-6 rounded-2xl text-gray-500">
+                <div className="rounded-2xl bg-white p-6 text-gray-500">
                   No mini-courses yet.
                 </div>
               )}
             </div>
           </div>
 
-          {/* RIGHT SIDEBAR */}
           <div className="space-y-6">
-            {/* COURSES */}
-            <div className="bg-white rounded-2xl p-6 border border-gray-100">
-              <h2 className="font-bold text-xl mb-4">Followed Courses</h2>
+            <div className="rounded-2xl border border-gray-100 bg-white p-6">
+              <h2 className="mb-4 text-xl font-bold">Followed Courses</h2>
 
               <div className="space-y-3">
                 {followedCourses.map((course) => (
                   <div
                     key={course.code}
-                    className="bg-[#f8fafc] p-4 rounded-2xl"
+                    className="rounded-2xl bg-[#f8fafc] p-4"
                   >
                     <p className="font-bold">{course.code}</p>
                     <p className="text-sm text-gray-500">{course.name}</p>
@@ -205,18 +208,17 @@ export default function ProfilePage() {
                 ))}
               </div>
 
-              <button className="mt-4 w-full border border-[#bb0d2f] text-[#bb0d2f] py-2 rounded-xl font-bold">
+              <button className="mt-4 w-full rounded-xl border border-[#bb0d2f] py-2 font-bold text-[#bb0d2f]">
                 View All Courses
               </button>
             </div>
 
-            {/* ACHIEVEMENTS */}
-            <div className="bg-white rounded-2xl p-6 border border-gray-100">
-              <h2 className="font-bold text-xl mb-4">Achievements</h2>
+            <div className="rounded-2xl border border-gray-100 bg-white p-6">
+              <h2 className="mb-4 text-xl font-bold">Achievements</h2>
 
               <div className="space-y-3">
                 {achievements.map((a) => (
-                  <div key={a.title} className={`p-4 rounded-2xl ${a.bg}`}>
+                  <div key={a.title} className={`rounded-2xl p-4 ${a.bg}`}>
                     <p className="font-bold">{a.title}</p>
                     <p className="text-sm text-gray-600">{a.subtitle}</p>
                   </div>
