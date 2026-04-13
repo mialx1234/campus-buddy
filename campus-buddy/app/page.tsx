@@ -12,6 +12,7 @@ import {
   popularCourses,
   topProfessors,
 } from "./mockData";
+import { useAuth } from "./AuthProvider";
 
 type Discussion = {
   id: number;
@@ -25,10 +26,8 @@ type Discussion = {
 };
 
 export default function Home() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  const [discussions, setDiscussions] =
-    useState<Discussion[]>(trendingDiscussions);
+  const { isLoggedIn, login, logout } = useAuth();
+  const [discussions, setDiscussions] = useState<Discussion[]>(trendingDiscussions);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -37,12 +36,13 @@ export default function Home() {
     tag: "",
   });
 
+
   const handleLogin = () => {
-    setIsLoggedIn(true);
+    login();
   };
 
   const handleLogout = () => {
-    setIsLoggedIn(false);
+    logout();
   };
 
   const handleChange = (
@@ -82,7 +82,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-[#f8f8f8]">
-      <Navbar isLoggedIn={isLoggedIn} onLoginClick={handleLogin} />
+      <Navbar />
 
       {/* Landing */}
       <section className="w-full bg-[#BA0C2F]">
