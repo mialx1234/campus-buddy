@@ -1,4 +1,3 @@
-## Rename this to .env
-    NEXT_PUBLIC_DOMAIN=http://localhost:3000
-    NEXT_PUBLIC_API_DOMAIN=http://localhost:3000/api
-    MONGODB_URI=mongodb+srv://<PasswordSentInGC>:CampusBuddy@cluster0.3qxdeqt.mongodb.net/?appName=Cluster0
+NEXT_PUBLIC_DOMAIN=http://localhost:3000
+NEXT_PUBLIC_API_DOMAIN=http://localhost:3000/api
+MONGODB_URI=mongodb+srv://CampusBuddyAdmin:<YOUR_PASSWORD>@cluster0.3qxdeqt.mongodb.net/campusbuddy?retryWrites=true&w=majority
