@@ -4,39 +4,26 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { useAuth } from "../AuthProvider";
 
-interface NavbarProps {
-  isLoggedIn?: boolean;
-  onLoginClick?: () => void;
-}
-
-const Navbar = ({ isLoggedIn: propIsLoggedIn, onLoginClick }: NavbarProps) => {
+const Navbar = () => {
+  const [searchText, setSearchText] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [localLoggedIn, setLocalLoggedIn] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
+  const { isLoggedIn, logout } = useAuth();
 
   useEffect(() => {
     setMounted(true);
-    if (propIsLoggedIn === undefined) {
-      setLocalLoggedIn(localStorage.getItem("loggedIn") === "true");
-    }
-  }, [propIsLoggedIn]);
-
-  const isLoggedIn = propIsLoggedIn ?? localLoggedIn;
-
-  const handleLogout = () => {
-    localStorage.removeItem("loggedIn");
-    setLocalLoggedIn(false);
-    router.push("/");
-  };
+  }, []);
 
   const handleLoginButton = () => {
-    if (onLoginClick) {
-      onLoginClick();
-    } else {
-      router.push("/login");
-    }
+    router.push("/login");
+  };
+
+  const handleLogout = () => {
+    logout();
+    router.push("/");
   };
 
   if (!mounted) return null;
@@ -65,19 +52,29 @@ const Navbar = ({ isLoggedIn: propIsLoggedIn, onLoginClick }: NavbarProps) => {
 
       {/* Search Bar */}
       <div className="max-w-2xl flex-grow px-12">
-        <div
-          className={`relative rounded-xl border transition-all duration-200 ${
-            isSearchFocused ? "border-gray-400" : "border-transparent"
-          }`}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = searchText.trim();
+            router.push(trimmed ? `/courses?search=${encodeURIComponent(trimmed)}` : "/courses");
+          }}
         >
-          <input
-            type="text"
-            onFocus={() => setIsSearchFocused(true)}
-            onBlur={() => setIsSearchFocused(false)}
-            className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
-            placeholder="Search courses, professors, topics..."
-          />
-        </div>
+          <div
+            className={`relative rounded-xl border transition-all duration-200 ${
+              isSearchFocused ? "border-gray-400" : "border-transparent"
+            }`}
+          >
+            <input
+              type="text"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
+              placeholder="Search courses, professors, topics..."
+            />
+          </div>
+        </form>
       </div>
 
       {/* Courses and Mini-Courses */}

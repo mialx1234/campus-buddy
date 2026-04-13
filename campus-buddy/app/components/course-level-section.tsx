@@ -15,6 +15,7 @@ interface CourseLevelSectionProps {
   subtitle: string
   courseCount: number
   courses: Course[]
+  onCourseClick?: (courseCode: string, courseName: string) => void
 }
 
 export function CourseLevelSection({
@@ -22,6 +23,7 @@ export function CourseLevelSection({
   subtitle,
   courseCount,
   courses,
+  onCourseClick,
 }: CourseLevelSectionProps) {
   return (
     <section className="mb-10">
@@ -39,7 +41,11 @@ export function CourseLevelSection({
       {/* Course Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {courses.map((course) => (
-          <CourseCard key={course.courseCode} {...course} />
+          <CourseCard
+            key={course.courseCode}
+            {...course}
+            onClick={() => onCourseClick?.(course.courseCode, course.courseName)}
+          />
         ))}
       </div>
     </section>

@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Navbar from "../components/Navbar";
 import Link from "next/link";
+import { useAuth } from "../AuthProvider";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
@@ -36,7 +40,7 @@ export default function LoginPage() {
         return;
       }
 
-      localStorage.setItem("loggedIn", "true");
+      login();
       localStorage.setItem("username", data.user.username);
       localStorage.setItem("email", data.user.email);
 
@@ -46,7 +50,7 @@ export default function LoginPage() {
         localStorage.removeItem("rememberedEmail");
       }
 
-      window.location.href = "/profile";
+      router.push("/profile");
     } catch (err) {
       setError("Something went wrong. Please try again.");
     } finally {

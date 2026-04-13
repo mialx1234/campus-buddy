@@ -130,14 +130,10 @@ function PopularCard({ course }: { course: PopularMiniCourse }) {
 export default function MiniCoursesPage() {
   const [activeTopic, setActiveTopic] = useState("All Topics");
   const [search, setSearch] = useState("");
-  const [isLoggedIn, setIsLoggedIn] = useState(false); // Define isLoggedIn here
   const [youtubeCourses, setYouTubeCourses] = useState<MiniCourse[]>([]);
   const [isYoutubeLoading, setIsYoutubeLoading] = useState(false);
   const [youtubeError, setYoutubeError] = useState<string | null>(null);
 
-  const handleLogin = () => {
-    setIsLoggedIn(true);
-  }
 
   useEffect(() => {
     const query =
@@ -179,7 +175,7 @@ export default function MiniCoursesPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navbar isLoggedIn={isLoggedIn} onLoginClick={handleLogin} />
+      <Navbar />
       <main className="container mx-auto px-4 py-8 max-w-7xl">
         {/* Hero Banner */}
         <div className="bg-card border-b border-border p-8 mb-8 rounded-lg">

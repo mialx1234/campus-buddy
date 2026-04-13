@@ -12,6 +12,7 @@ interface CourseCardProps {
   discussions: number
   professors: string[]
   isHighlighted?: boolean
+  onClick?: () => void
 }
 
 export function CourseCard({
@@ -22,9 +23,11 @@ export function CourseCard({
   discussions,
   professors,
   isHighlighted = false,
+  onClick,
 }: CourseCardProps) {
   return (
     <article
+      onClick={onClick}
       className={cn(
         "overflow-hidden transition-all hover:shadow-md cursor-pointer border border-border rounded-lg",
         isHighlighted && "border-l-4 border-l-uga-gold"
