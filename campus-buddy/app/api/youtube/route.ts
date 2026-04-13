@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 const API_KEY = process.env.YOUTUBE_API_KEY;
-const PLACEHOLDER_KEY = "YOUR_YOUTUBE_API_KEY_HERE";
 
 const FALLBACK_VIDEOS = [
   {
@@ -43,7 +42,7 @@ const FALLBACK_VIDEOS = [
 ];
 
 export async function GET(request: Request) {
-  if (!API_KEY || API_KEY === PLACEHOLDER_KEY) {
+  if (!API_KEY) {
     return NextResponse.json(FALLBACK_VIDEOS, { status: 200 });
   }
 
