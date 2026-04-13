@@ -5,21 +5,38 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
-const Navbar = () => {
+interface NavbarProps {
+  isLoggedIn?: boolean;
+  onLoginClick?: () => void;
+}
+
+const Navbar = ({ isLoggedIn: propIsLoggedIn, onLoginClick }: NavbarProps) => {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [localLoggedIn, setLocalLoggedIn] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     setMounted(true);
-    setIsLoggedIn(localStorage.getItem("loggedIn") === "true");
-  }, []);
+    if (propIsLoggedIn === undefined) {
+      setLocalLoggedIn(localStorage.getItem("loggedIn") === "true");
+    }
+  }, [propIsLoggedIn]);
+
+  const isLoggedIn = propIsLoggedIn ?? localLoggedIn;
 
   const handleLogout = () => {
     localStorage.removeItem("loggedIn");
-    setIsLoggedIn(false);
+    setLocalLoggedIn(false);
     router.push("/");
+  };
+
+  const handleLoginButton = () => {
+    if (onLoginClick) {
+      onLoginClick();
+    } else {
+      router.push("/login");
+    }
   };
 
   if (!mounted) return null;
@@ -96,11 +113,12 @@ const Navbar = () => {
           </div>
         ) : (
           <div className="ml-4">
-            <Link href="/login">
-              <button className="rounded-xl bg-[#bb0d2f] px-8 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]">
-                Log In
-              </button>
-            </Link>
+            <button
+              onClick={handleLoginButton}
+              className="rounded-xl bg-[#bb0d2f] px-8 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]"
+            >
+              Log In
+            </button>
           </div>
         )}
       </div>

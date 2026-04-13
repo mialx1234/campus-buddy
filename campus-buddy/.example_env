@@ -1,3 +1,4 @@
 NEXT_PUBLIC_DOMAIN=http://localhost:3000
 NEXT_PUBLIC_API_DOMAIN=http://localhost:3000/api
-MONGODB_URI=mongodb+srv://CampusBuddyAdmin:<YOUR_PASSWORD>@cluster0.3qxdeqt.mongodb.net/campusbuddy?retryWrites=true&w=majority
+MONGODB_URI=mongodb+srv://CampusBuddyAdmin:<PasswordInGC>@cluster0.3qxdeqt.mongodb.net/campusbuddy?retryWrites=true&w=majority
+YOUTUBE_API_KEY=<APIKeyInGC>

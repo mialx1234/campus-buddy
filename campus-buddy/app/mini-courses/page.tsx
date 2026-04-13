@@ -1,21 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { miniCoursesTopics, miniCourses, popularMiniCourses } from "../mockData";
 import { Play, Eye, Filter, Search, BookOpen, GraduationCap } from "lucide-react";
 
 interface MiniCourse {
-  id: number;
+  id: number | string;
   title: string;
   description: string;
   author: string;
-  views: number;
-  duration: string;
+  views?: number;
+  duration?: string;
   tags: string[];
   topic: string;
   preview?: boolean;
+  thumbnail?: string;
+  videoId?: string;
 }
 
 interface PopularMiniCourse {
@@ -26,16 +28,20 @@ interface PopularMiniCourse {
   tag: string;
 }
 
-function VideoThumbnail({ duration, preview }: { duration: string; preview?: boolean }) {
+function VideoThumbnail({ duration, preview, thumbnail }: { duration?: string; preview?: boolean; thumbnail?: string }) {
   return (
-    <div className="relative w-full aspect-video bg-gradient-to-br from-slate-800 to-slate-900 rounded-t-lg overflow-hidden">
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:30px_30px]" />
+    <div className="relative w-full aspect-video rounded-t-lg overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900">
+      {thumbnail ? (
+        <img src={thumbnail} alt="Video thumbnail" className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:30px_30px]" />
+      )}
       <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 w-20 h-20 rounded-full bg-slate-600 opacity-10" />
       <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-14 h-14 rounded-full bg-red-600 flex items-center justify-center shadow-lg">
         <Play className="w-6 h-6 text-white" />
       </div>
       <div className="absolute bottom-2 right-2 bg-black/80 text-white text-xs font-semibold px-2 py-1 rounded">
-        {duration}
+        {duration || "N/A"}
       </div>
       {preview && (
         <div className="absolute top-2 right-2 bg-black/75 text-white text-xs font-semibold px-2 py-1 rounded">
@@ -48,15 +54,23 @@ function VideoThumbnail({ duration, preview }: { duration: string; preview?: boo
 
 function CourseCard({ course }: { course: MiniCourse }) {
   const [hovered, setHovered] = useState(false);
+
+  const handleClick = () => {
+    if ((course as any).videoId) {
+      window.open(`https://www.youtube.com/watch?v=${(course as any).videoId}`, "_blank");
+    }
+  };
+
   return (
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onClick={handleClick}
       className={`bg-card rounded-lg overflow-hidden flex flex-col transition-all duration-200 cursor-pointer ${
         hovered ? "shadow-lg -translate-y-1" : "shadow-sm"
       }`}
     >
-      <VideoThumbnail duration={course.duration} preview={course.preview} />
+      <VideoThumbnail duration={course.duration} preview={course.preview} thumbnail={(course as any).thumbnail} />
       <div className="p-4 flex flex-col gap-3 flex-1">
         <h3 className="text-lg font-bold text-foreground leading-tight">
           {course.title}
@@ -69,7 +83,7 @@ function CourseCard({ course }: { course: MiniCourse }) {
             by {course.author}
           </span>
           <span className="flex items-center gap-1 text-sm text-muted-foreground">
-            <Eye className="w-4 h-4" /> {course.views.toLocaleString()}
+            <Eye className="w-4 h-4" /> {(course.views ?? 0).toLocaleString()}
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -117,13 +131,44 @@ export default function MiniCoursesPage() {
   const [activeTopic, setActiveTopic] = useState("All Topics");
   const [search, setSearch] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false); // Define isLoggedIn here
+  const [youtubeCourses, setYouTubeCourses] = useState<MiniCourse[]>([]);
+  const [isYoutubeLoading, setIsYoutubeLoading] = useState(false);
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
 
   const handleLogin = () => {
     setIsLoggedIn(true);
   }
 
-  const filtered = miniCourses.filter(c => {
-    const matchTopic = activeTopic === "All Topics" || c.topic === activeTopic;
+  useEffect(() => {
+    const query =
+      activeTopic === "All Topics"
+        ? "college mini course tutorial"
+        : `${activeTopic} tutorial`;
+
+    setIsYoutubeLoading(true);
+    setYoutubeError(null);
+    setYouTubeCourses([]);
+
+    fetch(`/api/youtube?q=${encodeURIComponent(query)}`)
+      .then(async res => {
+        if (!res.ok) {
+          const errorBody = await res.json().catch(() => null);
+          throw new Error(errorBody?.error || "Unable to load YouTube results.");
+        }
+        return res.json();
+      })
+      .then((data: MiniCourse[]) => setYouTubeCourses(data))
+      .catch(error => setYoutubeError(error.message ?? "Failed to fetch YouTube data."))
+      .finally(() => setIsYoutubeLoading(false));
+  }, [activeTopic]);
+
+  const sourceCourses = youtubeCourses.length > 0 ? youtubeCourses : miniCourses;
+
+  const filtered = sourceCourses.filter(c => {
+    const matchTopic =
+      youtubeCourses.length > 0 ||
+      activeTopic === "All Topics" ||
+      c.topic === activeTopic;
     const matchSearch =
       !search ||
       c.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -193,6 +238,21 @@ export default function MiniCoursesPage() {
             </div>
 
             {/* Count */}
+            {isYoutubeLoading && (
+              <p className="text-sm text-muted-foreground mb-4">
+                Loading YouTube mini-courses for "{activeTopic === "All Topics" ? "general topics" : activeTopic}"...
+              </p>
+            )}
+            {youtubeError && (
+              <p className="text-sm text-red-500 mb-4">
+                Unable to load YouTube results. Showing sample mini-courses instead.
+              </p>
+            )}
+            {youtubeCourses.length > 0 && !isYoutubeLoading && (
+              <p className="text-sm text-muted-foreground mb-4">
+                Showing YouTube mini-courses for "{activeTopic === "All Topics" ? "general topics" : activeTopic}".
+              </p>
+            )}
             <p className="text-sm text-muted-foreground mb-4">
               Showing {filtered.length} mini-course{filtered.length !== 1 ? "s" : ""}
             </p>
