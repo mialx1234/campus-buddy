@@ -11,6 +11,8 @@ interface DiscussionCardProps {
   commentCount: number;
   votes: number;
   tags: string[];
+  onClick?: () => void;
+
 }
 
 const DiscussionCard = ({
@@ -21,9 +23,13 @@ const DiscussionCard = ({
   commentCount,
   votes,
   tags,
+  onClick
 }: DiscussionCardProps) => {
   return (
-    <div className="rounded-[2rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:shadow-md">
+    <div
+      onClick={onClick}
+      className="cursor-pointer rounded-[2rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:shadow-md"
+    >
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Image
@@ -59,7 +65,7 @@ const DiscussionCard = ({
             {tag}
           </span>
         ))}
-      </div>
+      </div>   
 
       <div className="mt-5 flex items-center gap-2 text-sm text-[#6b7280]">
         <MessageCircle className="h-4 w-4" />

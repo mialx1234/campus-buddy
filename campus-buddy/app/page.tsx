@@ -13,6 +13,7 @@ import {
   topProfessors,
 } from "./mockData";
 import { useAuth } from "./AuthProvider";
+import CourseDiscussionModal from "./components/CourseDiscussionModal";
 
 type Discussion = {
   id: number;
@@ -28,6 +29,13 @@ type Discussion = {
 export default function Home() {
   const { isLoggedIn, login, logout } = useAuth();
   const [discussions, setDiscussions] = useState<Discussion[]>(trendingDiscussions);
+  const [selectedDiscussionId, setSelectedDiscussionId] = useState<number | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const handleDiscussionClick = (id: number) => {
+    setSelectedDiscussionId(id);
+    setIsModalOpen(true);
+  };
 
   const [formData, setFormData] = useState({
     title: "",
@@ -143,6 +151,7 @@ export default function Home() {
               src="/images/arch.jpg"
               alt="UGA Arch"
               fill
+              sizes="(max-width: 768px) 100vw, 600px"
               className="object-cover"
             />
           </div>
@@ -272,13 +281,13 @@ export default function Home() {
                 </h2>
               </div>
 
-              <Link
-                href="/discussions"
+              <button
+                onClick={() => setIsModalOpen(true)}
                 className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
               >
                 View All
+              </button>
                 <ArrowRight className="h-5 w-5" />
-              </Link>
             </div>
 
             <div className="space-y-6">
@@ -292,6 +301,7 @@ export default function Home() {
                   commentCount={discussion.commentCount}
                   votes={discussion.votes}
                   tags={discussion.tags}
+                  onClick={() => handleDiscussionClick(discussion.id)}
                 />
               ))}
             </div>
@@ -374,6 +384,23 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {isModalOpen && selectedDiscussionId && (
+        <CourseDiscussionModal
+          courseCode="CSCI 1302"
+          courseName="Software Development"
+          discussions={[]} // you’ll wire this later
+          selectedDiscussionId={String(selectedDiscussionId)}
+          commentsByDiscussion={{}}
+          currentUsername="You"
+          onClose={() => setIsModalOpen(false)}
+          onSelectDiscussion={() => { }}
+          onAddComment={() => { }}
+          onCreateDiscussion={() => { }}
+          onDeleteDiscussion={() => { }}
+          onDeleteComment={() => { }}
+        />
+      )}
 
       <Footer />
     </div>
