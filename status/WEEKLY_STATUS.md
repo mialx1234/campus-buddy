@@ -64,16 +64,16 @@ Upload image to `/images/` and link it below:
 ## Progress Summary - **Week #4:**  Monday, April 6th -  Sunday, April 12th
 
 ** What we completed this week:**  
-- 
--  
+- We created the schema for the Database, while also adding connections for the signup and login page.
+- Features were added to the course discussion page and an API for youtube videos was also added.
 
 ** Issues / blockers encountered:**  
--  
--  
+-  Ran into some minor issues with database connectivity, but quickly resolved any issues that appeared.
+-  When testing out the login feature, an issue with authentification appeared, but was resolved shortly after.
 
 ** Goals for next week:**  
--  
--  
+-  We plan to finish up any authorization routes as well as ensuring all features work as planned.
+-  Final modifications to the webpage design will be made in order to ensure that the website appears to our preference.
 
 ---
 
