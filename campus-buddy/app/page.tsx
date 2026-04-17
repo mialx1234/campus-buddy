@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import DiscussionCard from "./components/DiscussionCard";
@@ -16,7 +16,7 @@ import { useAuth } from "./AuthProvider";
 import CourseDiscussionModal from "./components/CourseDiscussionModal";
 
 type Discussion = {
-  id: number;
+  id: string;
   title: string;
   description: string;
   author: string;
@@ -26,14 +26,51 @@ type Discussion = {
   tags: string[];
 };
 
+type Comment = {
+  id: string;
+  author: string;
+  body: string;
+  timestamp: string;
+};
+
 export default function Home() {
   const { isLoggedIn, login, logout } = useAuth();
-  const [discussions, setDiscussions] = useState<Discussion[]>(trendingDiscussions);
-  const [selectedDiscussionId, setSelectedDiscussionId] = useState<number | null>(null);
+  const [currentUsername, setCurrentUsername] = useState("You");
+  const [discussions, setDiscussions] = useState<Discussion[]>(() =>
+    trendingDiscussions.map((discussion) => ({
+      ...discussion,
+      id: String(discussion.id),
+    }))
+  );
+  const [selectedDiscussionId, setSelectedDiscussionId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({
+    "1": [
+      { id: "1-1", author: "Jordan", body: "Try starting with the topics your professor emphasized.", timestamp: "30m ago" },
+      { id: "1-2", author: "Ava", body: "Review the practice problems and past exams in the course portal.", timestamp: "18m ago" },
+    ],
+    "2": [
+      { id: "2-1", author: "Mia", body: "Post your skills and availability so teammates can match better.", timestamp: "1h ago" },
+    ],
+    "3": [
+      { id: "3-1", author: "Noah", body: "Wednesdays at Tate are great and usually quiet after 6pm.", timestamp: "2h ago" },
+    ],
+  });
 
-  const handleDiscussionClick = (id: number) => {
+  useEffect(() => {
+    const username = localStorage.getItem("username") || "You";
+    setCurrentUsername(username);
+  }, []);
+
+  const handleDiscussionClick = (id: string) => {
     setSelectedDiscussionId(id);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenModal = () => {
+    if (!selectedDiscussionId && discussions.length > 0) {
+      setSelectedDiscussionId(discussions[0].id);
+    }
     setIsModalOpen(true);
   };
 
@@ -68,10 +105,10 @@ export default function Home() {
     e.preventDefault();
 
     const newDiscussion: Discussion = {
-      id: Date.now(),
+      id: String(Date.now()),
       title: formData.title,
       description: formData.description,
-      author: "You",
+      author: currentUsername,
       timeAgo: "Just now",
       commentCount: 0,
       votes: 1,
@@ -79,6 +116,7 @@ export default function Home() {
     };
 
     setDiscussions((prev) => [newDiscussion, ...prev]);
+    setSelectedDiscussionId(newDiscussion.id);
 
     setFormData({
       title: "",
@@ -86,6 +124,64 @@ export default function Home() {
       course: "",
       tag: "",
     });
+  };
+
+  const handleSelectDiscussion = (id: string) => {
+    setSelectedDiscussionId(id);
+  };
+
+  const handleAddComment = (discussionId: string, body: string) => {
+    setCommentsByDiscussion((prev) => ({
+      ...prev,
+      [discussionId]: [
+        ...(prev[discussionId] ?? []),
+        {
+          id: `${discussionId}-${Date.now()}`,
+          author: currentUsername,
+          body,
+          timestamp: "Just now",
+        },
+      ],
+    }));
+  };
+
+  const handleDeleteComment = (discussionId: string, commentId: string) => {
+    setCommentsByDiscussion((prev) => {
+      const discussionComments = prev[discussionId] ?? [];
+      return {
+        ...prev,
+        [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
+      };
+    });
+  };
+
+  const handleCreateDiscussion = (courseCode: string, title: string, description: string) => {
+    const newId = String(Date.now());
+    const newDiscussion: Discussion = {
+      id: newId,
+      title,
+      description,
+      author: currentUsername,
+      timeAgo: "Just now",
+      commentCount: 0,
+      votes: 0,
+      tags: [courseCode],
+    };
+
+    setDiscussions((prev) => [newDiscussion, ...prev]);
+    setSelectedDiscussionId(newId);
+  };
+
+  const handleDeleteDiscussion = (discussionId: string) => {
+    setDiscussions((prev) => prev.filter((discussion) => discussion.id !== discussionId));
+    setCommentsByDiscussion((prev) => {
+      const updated = { ...prev };
+      delete updated[discussionId];
+      return updated;
+    });
+    if (selectedDiscussionId === discussionId) {
+      setSelectedDiscussionId(null);
+    }
   };
 
   return (
@@ -282,7 +378,7 @@ export default function Home() {
               </div>
 
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={handleOpenModal}
                 className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
               >
                 View All
@@ -330,7 +426,7 @@ export default function Home() {
                 {popularCourses.map((course) => (
                   <Link
                     key={course.id}
-                    href={isLoggedIn ? "/courses" : "/"}
+                    href={isLoggedIn ? `/courses?search=${encodeURIComponent(course.courseCode)}` : "/"}
                     className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
                   >
                     <p className="text-lg font-semibold text-[#111827]">
@@ -385,20 +481,23 @@ export default function Home() {
         </div>
       </section>
 
-      {isModalOpen && selectedDiscussionId && (
+      {isModalOpen && (
         <CourseDiscussionModal
           courseCode="CSCI 1302"
           courseName="Software Development"
-          discussions={[]} // you’ll wire this later
-          selectedDiscussionId={String(selectedDiscussionId)}
-          commentsByDiscussion={{}}
-          currentUsername="You"
+          discussions={discussions.map((discussion) => ({
+            ...discussion,
+            comments: discussion.commentCount,
+          }))}
+          selectedDiscussionId={selectedDiscussionId}
+          commentsByDiscussion={commentsByDiscussion}
+          currentUsername={currentUsername}
           onClose={() => setIsModalOpen(false)}
-          onSelectDiscussion={() => { }}
-          onAddComment={() => { }}
-          onCreateDiscussion={() => { }}
-          onDeleteDiscussion={() => { }}
-          onDeleteComment={() => { }}
+          onSelectDiscussion={handleSelectDiscussion}
+          onAddComment={handleAddComment}
+          onCreateDiscussion={handleCreateDiscussion}
+          onDeleteDiscussion={handleDeleteDiscussion}
+          onDeleteComment={handleDeleteComment}
         />
       )}
 

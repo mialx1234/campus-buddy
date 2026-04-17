@@ -42,8 +42,12 @@ export default function SignupPage() {
       }
 
       login();
+      localStorage.setItem("userId", data.user.id);
       localStorage.setItem("username", data.user.username);
       localStorage.setItem("email", data.user.email);
+      localStorage.setItem("bio", data.user.bio ?? "");
+      localStorage.setItem("major", data.user.major ?? "");
+      localStorage.setItem("followedCourses", JSON.stringify(data.user.followedCourses ?? []));
 
       router.push("/profile");
     } catch (err) {
