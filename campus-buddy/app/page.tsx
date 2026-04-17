@@ -11,7 +11,6 @@ import {
   popularCourses,
 } from "./mockData";
 import { useAuth } from "./AuthProvider";
-import CourseDiscussionModal from "./components/CourseDiscussionModal";
 
 const formatTimeAgo = (dateValue?: string) => {
   if (!dateValue) return "Just now";
@@ -54,6 +53,13 @@ type Comment = {
   timestamp: string;
 };
 
+const discussionIdMap: Record<string, string> = {
+  "Need help with Java loops": "csci-1301-loops",
+  "Best resources for studying recursion": "csci-1301-recursion",
+  "Project idea for software development": "csci-1302-project-idea",
+  "Help understanding linked lists": "csci-2670-linked-lists",
+};
+
 type ProfessorSummary = {
   professorName: string;
   averageRating: number;
@@ -83,7 +89,7 @@ type CommentApiItem = {
 };
 
 export default function Home() {
-  const { isLoggedIn, login, logout } = useAuth();
+  const { isLoggedIn, logout } = useAuth();
   const [currentUsername, setCurrentUsername] = useState("You");
   const [discussions, setDiscussions] = useState<Discussion[]>([]);
   const [selectedDiscussionId, setSelectedDiscussionId] = useState<string | null>(null);
@@ -186,10 +192,10 @@ export default function Home() {
     tag: "",
   });
 
-
-  const handleLogin = () => {
-    login();
-  };
+  useEffect(() => {
+    const username = localStorage.getItem("username") || "You";
+    setCurrentUsername(username);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -400,7 +406,6 @@ export default function Home() {
     <div className="min-h-screen bg-[#f8f8f8]">
       <Navbar />
 
-      {/* Landing */}
       <section className="w-full bg-[#BA0C2F]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-10 py-20">
           <div className="max-w-xl text-white">
@@ -434,21 +439,19 @@ export default function Home() {
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={handleLogin}
+                  <Link
+                    href="/login"
                     className="rounded-lg bg-white px-6 py-3 font-semibold text-[#c10022] transition hover:bg-gray-200"
                   >
                     Log In
-                  </button>
+                  </Link>
 
-                  <button
-                    type="button"
-                    onClick={handleLogin}
+                  <Link
+                    href="/signup"
                     className="rounded-lg border-2 border-white px-6 py-3 font-semibold text-white transition hover:bg-white hover:text-black"
                   >
                     Create Account
-                  </button>
+                  </Link>
                 </>
               )}
             </div>
@@ -466,7 +469,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Add Item Form only for authenticated user */}
       {isLoggedIn && (
         <section className="mx-auto max-w-7xl px-10 pt-14">
           <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
@@ -576,10 +578,8 @@ export default function Home() {
         </section>
       )}
 
-      {/* Homepage Content */}
       <section className="mx-auto max-w-7xl px-10 py-14">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[2fr_1fr]">
-          {/* Left Section */}
           <div>
             <div className="mb-8 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -589,45 +589,47 @@ export default function Home() {
                 </h2>
               </div>
 
-              <button
-                onClick={handleOpenModal}
+              <Link
+                href="/courses"
                 className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
               >
                 View All
-              </button>
                 <ArrowRight className="h-5 w-5" />
+              </Link>
             </div>
 
             <div className="space-y-6">
               {discussions.map((discussion) => (
-                <DiscussionCard
+                <Link
                   key={discussion.id}
-                  title={discussion.title}
-                  description={discussion.description}
-                  author={discussion.author}
-                  timeAgo={discussion.timeAgo}
-                  commentCount={discussion.commentCount}
-                  votes={discussion.votes}
-                  tags={discussion.tags}
-                  onClick={() => handleDiscussionClick(discussion.id)}
-                />
+                  href={`/discussions/${encodeURIComponent(discussion.id)}`}
+                  className="block"
+                >
+                  <DiscussionCard
+                    title={discussion.title}
+                    description={discussion.description}
+                    author={discussion.author}
+                    timeAgo={discussion.timeAgo}
+                    commentCount={discussion.commentCount}
+                    votes={discussion.votes}
+                    tags={discussion.tags}
+                  />
+                </Link>
               ))}
             </div>
 
             {!isLoggedIn && (
               <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleLogin}
+                <Link
+                  href="/login"
                   className="text-sm font-semibold text-[#c10022] hover:underline"
                 >
                   Read more ↓
-                </button>
+                </Link>
               </div>
             )}
           </div>
 
-          {/* Right Section */}
           <div className="space-y-8">
             <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
               <h3 className="mb-6 text-2xl font-bold text-[#0f172a]">
@@ -638,7 +640,11 @@ export default function Home() {
                 {popularCourses.map((course) => (
                   <Link
                     key={course.id}
-                    href={isLoggedIn ? `/courses?search=${encodeURIComponent(course.courseCode)}` : "/"}
+                    href={
+                      isLoggedIn
+                        ? `/courses?search=${encodeURIComponent(course.courseCode)}`
+                        : "/login"
+                    }
                     className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
                   >
                     <p className="text-lg font-semibold text-[#111827]">
@@ -692,26 +698,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {isModalOpen && (
-        <CourseDiscussionModal
-          courseCode="CSCI 1302"
-          courseName="Software Development"
-          discussions={discussions.map((discussion) => ({
-            ...discussion,
-            comments: discussion.commentCount,
-          }))}
-          selectedDiscussionId={selectedDiscussionId}
-          commentsByDiscussion={commentsByDiscussion}
-          currentUsername={currentUsername}
-          onClose={() => setIsModalOpen(false)}
-          onSelectDiscussion={handleSelectDiscussion}
-          onAddComment={handleAddComment}
-          onCreateDiscussion={handleCreateDiscussion}
-          onDeleteDiscussion={handleDeleteDiscussion}
-          onDeleteComment={handleDeleteComment}
-        />
-      )}
 
       <Footer />
     </div>

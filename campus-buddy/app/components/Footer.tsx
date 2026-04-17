@@ -34,12 +34,30 @@ export default function Footer() {
               Community
             </h4>
             <div className="space-y-2 text-sm text-[#475569]">
-              <Link href="/guidelines" className="block hover:text-[#ba1a30]">
-                Guidelines
-              </Link>
-              <Link href="/support" className="block hover:text-[#ba1a30]">
-                Support
-              </Link>
+              <a
+                href="https://www.uga.edu/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block hover:text-[#ba1a30]"
+              >
+                UGA
+              </a>
+              <a
+                href="https://computing.uga.edu/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block hover:text-[#ba1a30]"
+              >
+                UGA School of Computing
+              </a>
+              <a
+                href="https://franklin.uga.edu/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block hover:text-[#ba1a30]"
+              >
+                UGA Franklin
+              </a>
             </div>
           </div>
 
@@ -50,9 +68,6 @@ export default function Footer() {
             <div className="space-y-2 text-sm text-[#475569]">
               <Link href="/about" className="block hover:text-[#ba1a30]">
                 About
-              </Link>
-              <Link href="/contact" className="block hover:text-[#ba1a30]">
-                Contact
               </Link>
             </div>
           </div>
