@@ -41,8 +41,12 @@ export default function LoginPage() {
       }
 
       login();
+      localStorage.setItem("userId", data.user.id);
       localStorage.setItem("username", data.user.username);
       localStorage.setItem("email", data.user.email);
+      localStorage.setItem("bio", data.user.bio ?? "");
+      localStorage.setItem("major", data.user.major ?? "");
+      localStorage.setItem("followedCourses", JSON.stringify(data.user.followedCourses ?? []));
 
       if (remember) {
         localStorage.setItem("rememberedEmail", email);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { miniCoursesTopics, miniCourses, popularMiniCourses } from "../mockData";
@@ -52,13 +53,18 @@ function VideoThumbnail({ duration, preview, thumbnail }: { duration?: string; p
   );
 }
 
-function CourseCard({ course }: { course: MiniCourse }) {
+function CourseCard({ course, isSaved, onToggleSave }: { course: MiniCourse; isSaved: boolean; onToggleSave: (course: MiniCourse) => void }) {
   const [hovered, setHovered] = useState(false);
 
   const handleClick = () => {
     if ((course as any).videoId) {
       window.open(`https://www.youtube.com/watch?v=${(course as any).videoId}`, "_blank");
     }
+  };
+
+  const handleSaveClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    onToggleSave(course);
   };
 
   return (
@@ -93,6 +99,17 @@ function CourseCard({ course }: { course: MiniCourse }) {
             </span>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={handleSaveClick}
+          className={`mt-3 rounded-full px-4 py-2 text-sm font-semibold transition ${
+            isSaved
+              ? "bg-red-600 text-white hover:bg-red-700"
+              : "bg-white text-red-600 border border-red-200 hover:bg-red-50"
+          }`}
+        >
+          {isSaved ? "Saved" : "Save"}
+        </button>
       </div>
     </div>
   );
@@ -128,12 +145,36 @@ function PopularCard({ course }: { course: PopularMiniCourse }) {
 }
 
 export default function MiniCoursesPage() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") ?? "";
   const [activeTopic, setActiveTopic] = useState("All Topics");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [youtubeCourses, setYouTubeCourses] = useState<MiniCourse[]>([]);
+  const [savedCourses, setSavedCourses] = useState<MiniCourse[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("savedMiniCourses") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
   const [isYoutubeLoading, setIsYoutubeLoading] = useState(false);
   const [youtubeError, setYoutubeError] = useState<string | null>(null);
 
+  useEffect(() => {
+    localStorage.setItem("savedMiniCourses", JSON.stringify(savedCourses));
+  }, [savedCourses]);
+
+  const handleToggleSaveCourse = (course: MiniCourse) => {
+    setSavedCourses((prev) => {
+      const alreadySaved = prev.some((saved) => String(saved.id) === String(course.id));
+      const nextSaved = alreadySaved
+        ? prev.filter((saved) => String(saved.id) !== String(course.id))
+        : [...prev, course];
+      localStorage.setItem("savedMiniCourses", JSON.stringify(nextSaved));
+      return nextSaved;
+    });
+  };
 
   useEffect(() => {
     const query =
@@ -172,6 +213,8 @@ export default function MiniCoursesPage() {
       c.tags.some(t => t.toLowerCase().includes(search.toLowerCase()));
     return matchTopic && matchSearch;
   });
+
+  const isCourseSaved = (course: MiniCourse) => savedCourses.some((saved) => String(saved.id) === String(course.id));
 
   return (
     <div className="min-h-screen bg-background">
@@ -256,7 +299,12 @@ export default function MiniCoursesPage() {
             {/* Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
               {filtered.map(course => (
-                <CourseCard key={course.id} course={course} />
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  isSaved={isCourseSaved(course)}
+                  onToggleSave={handleToggleSaveCourse}
+                />
               ))}
               {filtered.length === 0 && (
                 <div className="col-span-full py-16 text-center text-muted-foreground">
