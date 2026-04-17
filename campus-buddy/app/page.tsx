@@ -34,7 +34,7 @@ type Comment = {
 };
 
 export default function Home() {
-  const { isLoggedIn, login, logout } = useAuth();
+  const { isLoggedIn, logout } = useAuth();
   const [currentUsername, setCurrentUsername] = useState("You");
   const [discussions, setDiscussions] = useState<Discussion[]>(() =>
     trendingDiscussions.map((discussion) => ({
@@ -80,11 +80,6 @@ export default function Home() {
     course: "",
     tag: "",
   });
-
-
-  const handleLogin = () => {
-    login();
-  };
 
   const handleLogout = () => {
     logout();
@@ -188,7 +183,6 @@ export default function Home() {
     <div className="min-h-screen bg-[#f8f8f8]">
       <Navbar />
 
-      {/* Landing */}
       <section className="w-full bg-[#BA0C2F]">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-10 py-20">
           <div className="max-w-xl text-white">
@@ -222,21 +216,19 @@ export default function Home() {
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={handleLogin}
+                  <Link
+                    href="/login"
                     className="rounded-lg bg-white px-6 py-3 font-semibold text-[#c10022] transition hover:bg-gray-200"
                   >
                     Log In
-                  </button>
+                  </Link>
 
-                  <button
-                    type="button"
-                    onClick={handleLogin}
+                  <Link
+                    href="/signup"
                     className="rounded-lg border-2 border-white px-6 py-3 font-semibold text-white transition hover:bg-white hover:text-black"
                   >
                     Create Account
-                  </button>
+                  </Link>
                 </>
               )}
             </div>
@@ -254,7 +246,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Add Item Form only for authenticated user */}
       {isLoggedIn && (
         <section className="mx-auto max-w-7xl px-10 pt-14">
           <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
@@ -364,10 +355,8 @@ export default function Home() {
         </section>
       )}
 
-      {/* Homepage Content */}
       <section className="mx-auto max-w-7xl px-10 py-14">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[2fr_1fr]">
-          {/* Left Section */}
           <div>
             <div className="mb-8 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -382,8 +371,8 @@ export default function Home() {
                 className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
               >
                 View All
-              </button>
                 <ArrowRight className="h-5 w-5" />
+              </button>
             </div>
 
             <div className="space-y-6">
@@ -404,18 +393,16 @@ export default function Home() {
 
             {!isLoggedIn && (
               <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleLogin}
+                <Link
+                  href="/login"
                   className="text-sm font-semibold text-[#c10022] hover:underline"
                 >
                   Read more ↓
-                </button>
+                </Link>
               </div>
             )}
           </div>
 
-          {/* Right Section */}
           <div className="space-y-8">
             <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
               <h3 className="mb-6 text-2xl font-bold text-[#0f172a]">
@@ -426,7 +413,7 @@ export default function Home() {
                 {popularCourses.map((course) => (
                   <Link
                     key={course.id}
-                    href={isLoggedIn ? `/courses?search=${encodeURIComponent(course.courseCode)}` : "/"}
+                    href={isLoggedIn ? `/courses?search=${encodeURIComponent(course.courseCode)}` : "/login"}
                     className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
                   >
                     <p className="text-lg font-semibold text-[#111827]">
