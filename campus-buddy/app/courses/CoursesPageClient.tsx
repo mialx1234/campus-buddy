@@ -7,6 +7,21 @@ import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 import CourseDiscussionModal from "../components/CourseDiscussionModal";
 
+const formatTimeAgo = (dateValue?: string) => {
+  if (!dateValue) return "Just now";
+  const timestamp = new Date(dateValue).getTime();
+  if (Number.isNaN(timestamp)) return "Just now";
+
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return "Just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
+
 interface DiscussionPost {
   id: string;
   title: string;
@@ -23,6 +38,28 @@ interface Comment {
   author: string;
   body: string;
   timestamp: string;
+}
+
+interface DiscussionApiItem {
+  id: string;
+  title: string;
+  description?: string;
+  content?: string;
+  author: string;
+  timeDate?: string;
+  createdAt?: string;
+  comments?: number;
+  votes?: number;
+  likes?: number;
+  tags?: string[];
+}
+
+interface CommentApiItem {
+  id: string;
+  author: string;
+  body: string;
+  timeDate?: string;
+  createdAt?: string;
 }
 
 const coursesData = {
@@ -205,6 +242,7 @@ export default function CoursesPageClient() {
   const [currentUsername, setCurrentUsername] = useState("You");
   const [courseDiscussions, setCourseDiscussions] = useState<Record<string, DiscussionPost[]>>(initialCourseDiscussions);
   const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>(initialComments);
+  const [isLoadingDiscussions, setIsLoadingDiscussions] = useState(false);
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search")?.trim().toLowerCase() ?? "";
 
@@ -213,67 +251,207 @@ export default function CoursesPageClient() {
     setCurrentUsername(username);
   }, []);
 
+  const fetchCourseDiscussions = async (courseCode: string) => {
+    setIsLoadingDiscussions(true);
+    try {
+      const response = await fetch(`/api/discussions?courseCode=${encodeURIComponent(courseCode)}`);
+      if (!response.ok) {
+        return;
+      }
+
+      const data = await response.json();
+      const mapped: DiscussionPost[] = Array.isArray(data)
+        ? (data as DiscussionApiItem[]).map((item) => ({
+            id: String(item.id),
+            title: item.title,
+            description: item.description ?? item.content ?? "",
+            author: item.author,
+            timeAgo: formatTimeAgo(item.timeDate ?? item.createdAt),
+            comments: item.comments ?? 0,
+            votes: item.votes ?? item.likes ?? 0,
+            tags: Array.isArray(item.tags) ? item.tags : [],
+          }))
+        : [];
+
+      setCourseDiscussions((prev) => ({ ...prev, [courseCode]: mapped }));
+      setSelectedDiscussionId(mapped[0]?.id ?? null);
+    } catch {
+      // Keep existing local fallback state when API call fails.
+    } finally {
+      setIsLoadingDiscussions(false);
+    }
+  };
+
+  const fetchDiscussionComments = async (discussionId: string) => {
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`);
+      if (!response.ok) {
+        return;
+      }
+
+      const data = await response.json();
+      const mapped: Comment[] = Array.isArray(data)
+        ? (data as CommentApiItem[]).map((item) => ({
+            id: String(item.id),
+            author: item.author,
+            body: item.body,
+            timestamp: formatTimeAgo(item.timeDate ?? item.createdAt),
+          }))
+        : [];
+
+      setCommentsByDiscussion((prev) => ({ ...prev, [discussionId]: mapped }));
+    } catch {
+      // Keep local fallback comments.
+    }
+  };
+
   const handleCourseClick = (courseCode: string, courseName: string) => {
     setSelectedCourseCode(courseCode);
     setSelectedCourseName(courseName);
     setIsDiscussionOpen(true);
     const courseDiscussion = courseDiscussions[courseCode]?.[0];
     setSelectedDiscussionId(courseDiscussion?.id ?? null);
+    void fetchCourseDiscussions(courseCode);
   };
 
   const handleSelectDiscussion = (discussionId: string) => {
     setSelectedDiscussionId(discussionId);
+    if (!commentsByDiscussion[discussionId]) {
+      void fetchDiscussionComments(discussionId);
+    }
   };
 
-  const handleAddComment = (discussionId: string, body: string) => {
-    setCommentsByDiscussion((prev) => ({
-      ...prev,
-      [discussionId]: [
-        ...(prev[discussionId] ?? []),
-        {
-          id: `${discussionId}-${Date.now()}`,
-          author: currentUsername,
-          body,
-          timestamp: "Just now",
-        },
-      ],
-    }));
-  };
+  const handleAddComment = async (discussionId: string, body: string) => {
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ author: currentUsername, body }),
+      });
 
-  const handleDeleteComment = (discussionId: string, commentId: string) => {
-    setCommentsByDiscussion((prev) => {
-      const discussionComments = prev[discussionId] ?? [];
-      return {
+      if (!response.ok) {
+        return;
+      }
+
+      const created = await response.json();
+      setCommentsByDiscussion((prev) => ({
         ...prev,
-        [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
-      };
-    });
+        [discussionId]: [
+          ...(prev[discussionId] ?? []),
+          {
+            id: String(created.id),
+            author: created.author,
+            body: created.body,
+            timestamp: formatTimeAgo(created.timeDate ?? created.createdAt),
+          },
+        ],
+      }));
+
+      if (selectedCourseCode) {
+        setCourseDiscussions((prev) => ({
+          ...prev,
+          [selectedCourseCode]: (prev[selectedCourseCode] ?? []).map((discussion) =>
+            discussion.id === discussionId
+              ? { ...discussion, comments: (discussion.comments ?? 0) + 1 }
+              : discussion
+          ),
+        }));
+      }
+    } catch {
+      // Ignore request failures to avoid blocking UI.
+    }
   };
 
-  const handleCreateDiscussion = (courseCode: string, title: string, description: string) => {
-    const newId = `${courseCode}-${Date.now()}`;
-    setCourseDiscussions((prev) => ({
-      ...prev,
-      [courseCode]: [
-        ...(prev[courseCode] ?? []),
-        {
-          id: newId,
+  const handleDeleteComment = async (discussionId: string, commentId: string) => {
+    try {
+      const response = await fetch(
+        `/api/discussions/${encodeURIComponent(discussionId)}/comments/${encodeURIComponent(commentId)}`,
+        { method: "DELETE" }
+      );
+
+      if (!response.ok) {
+        return;
+      }
+
+      setCommentsByDiscussion((prev) => {
+        const discussionComments = prev[discussionId] ?? [];
+        return {
+          ...prev,
+          [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
+        };
+      });
+
+      if (selectedCourseCode) {
+        setCourseDiscussions((prev) => ({
+          ...prev,
+          [selectedCourseCode]: (prev[selectedCourseCode] ?? []).map((discussion) =>
+            discussion.id === discussionId
+              ? { ...discussion, comments: Math.max((discussion.comments ?? 0) - 1, 0) }
+              : discussion
+          ),
+        }));
+      }
+    } catch {
+      // Ignore request failures to avoid blocking UI.
+    }
+  };
+
+  const handleCreateDiscussion = async (courseCode: string, title: string, description: string) => {
+    try {
+      const response = await fetch("/api/discussions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           title,
           description,
           author: currentUsername,
-          timeAgo: "Just now",
-          comments: 0,
-          votes: 0,
-          tags: ["New"],
-        },
-      ],
-    }));
-    setSelectedDiscussionId(newId);
+          relatedCourse: courseCode,
+          tags: [courseCode],
+        }),
+      });
+
+      if (!response.ok) {
+        return;
+      }
+
+      const created = await response.json();
+      const newDiscussion: DiscussionPost = {
+        id: String(created.id),
+        title: created.title,
+        description: created.description ?? created.content ?? "",
+        author: created.author,
+        timeAgo: formatTimeAgo(created.timeDate ?? created.createdAt),
+        comments: created.comments ?? 0,
+        votes: created.votes ?? created.likes ?? 0,
+        tags: Array.isArray(created.tags) ? created.tags : [],
+      };
+
+      setCourseDiscussions((prev) => ({
+        ...prev,
+        [courseCode]: [newDiscussion, ...(prev[courseCode] ?? [])],
+      }));
+      setSelectedDiscussionId(newDiscussion.id);
+      setCommentsByDiscussion((prev) => ({ ...prev, [newDiscussion.id]: [] }));
+    } catch {
+      // Ignore request failures to avoid blocking UI.
+    }
   };
 
-  const handleDeleteDiscussion = (discussionId: string) => {
+  const handleDeleteDiscussion = async (discussionId: string) => {
     const discussionToDelete = courseDiscussions[selectedCourseCode ?? ""]?.find((discussion) => discussion.id === discussionId);
     if (!discussionToDelete || discussionToDelete.author !== currentUsername) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        return;
+      }
+    } catch {
       return;
     }
 
@@ -387,7 +565,7 @@ export default function CoursesPageClient() {
           <CourseDiscussionModal
             courseCode={selectedCourseCode}
             courseName={selectedCourseName}
-            discussions={courseDiscussions[selectedCourseCode] ?? []}
+            discussions={isLoadingDiscussions ? [] : courseDiscussions[selectedCourseCode] ?? []}
             selectedDiscussionId={selectedDiscussionId}
             commentsByDiscussion={commentsByDiscussion}
             currentUsername={currentUsername}

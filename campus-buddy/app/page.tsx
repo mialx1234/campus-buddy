@@ -8,12 +8,33 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Star, TrendingUp, PlusCircle } from "lucide-react";
 import {
-  trendingDiscussions,
   popularCourses,
-  topProfessors,
 } from "./mockData";
 import { useAuth } from "./AuthProvider";
 import CourseDiscussionModal from "./components/CourseDiscussionModal";
+
+const formatTimeAgo = (dateValue?: string) => {
+  if (!dateValue) return "Just now";
+  const timestamp = new Date(dateValue).getTime();
+  if (Number.isNaN(timestamp)) return "Just now";
+
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return "Just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
+
+const initialsFromName = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .slice(0, 3)
+    .join("");
 
 type Discussion = {
   id: string;
@@ -33,38 +54,117 @@ type Comment = {
   timestamp: string;
 };
 
+type ProfessorSummary = {
+  professorName: string;
+  averageRating: number;
+  totalReviewCount: number;
+};
+
+type DiscussionApiItem = {
+  id: string;
+  title: string;
+  description?: string;
+  content?: string;
+  author: string;
+  timeDate?: string;
+  createdAt?: string;
+  comments?: number;
+  votes?: number;
+  likes?: number;
+  tags?: string[];
+};
+
+type CommentApiItem = {
+  id: string;
+  author: string;
+  body: string;
+  timeDate?: string;
+  createdAt?: string;
+};
+
 export default function Home() {
   const { isLoggedIn, login, logout } = useAuth();
   const [currentUsername, setCurrentUsername] = useState("You");
-  const [discussions, setDiscussions] = useState<Discussion[]>(() =>
-    trendingDiscussions.map((discussion) => ({
-      ...discussion,
-      id: String(discussion.id),
-    }))
-  );
+  const [discussions, setDiscussions] = useState<Discussion[]>([]);
   const [selectedDiscussionId, setSelectedDiscussionId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({
-    "1": [
-      { id: "1-1", author: "Jordan", body: "Try starting with the topics your professor emphasized.", timestamp: "30m ago" },
-      { id: "1-2", author: "Ava", body: "Review the practice problems and past exams in the course portal.", timestamp: "18m ago" },
-    ],
-    "2": [
-      { id: "2-1", author: "Mia", body: "Post your skills and availability so teammates can match better.", timestamp: "1h ago" },
-    ],
-    "3": [
-      { id: "3-1", author: "Noah", body: "Wednesdays at Tate are great and usually quiet after 6pm.", timestamp: "2h ago" },
-    ],
-  });
+  const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({});
+  const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
 
   useEffect(() => {
     const username = localStorage.getItem("username") || "You";
     setCurrentUsername(username);
+
+    const loadInitialData = async () => {
+      try {
+        const [discussionResponse, professorResponse] = await Promise.all([
+          fetch("/api/discussions?limit=8"),
+          fetch("/api/professors"),
+        ]);
+
+        if (discussionResponse.ok) {
+          const discussionData = await discussionResponse.json();
+          const mapped: Discussion[] = Array.isArray(discussionData)
+            ? (discussionData as DiscussionApiItem[]).map((discussion) => ({
+                id: String(discussion.id),
+                title: discussion.title,
+                description: discussion.description ?? discussion.content ?? "",
+                author: discussion.author,
+                timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
+                commentCount: discussion.comments ?? 0,
+                votes: discussion.votes ?? discussion.likes ?? 0,
+                tags: Array.isArray(discussion.tags) ? discussion.tags : [],
+              }))
+            : [];
+
+          setDiscussions(mapped);
+          if (!selectedDiscussionId && mapped[0]?.id) {
+            setSelectedDiscussionId(mapped[0].id);
+          }
+        }
+
+        if (professorResponse.ok) {
+          const professorData = await professorResponse.json();
+          setTopProfessors(Array.isArray(professorData) ? professorData.slice(0, 6) : []);
+        }
+      } catch {
+        // Keep empty state when API is unavailable.
+      }
+    };
+
+    void loadInitialData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadCommentsForDiscussion = async (discussionId: string) => {
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`);
+      if (!response.ok) {
+        return;
+      }
+
+      const data = await response.json();
+      const mapped: Comment[] = Array.isArray(data)
+        ? (data as CommentApiItem[]).map((comment) => ({
+            id: String(comment.id),
+            author: comment.author,
+            body: comment.body,
+            timestamp: formatTimeAgo(comment.timeDate ?? comment.createdAt),
+          }))
+        : [];
+
+      setCommentsByDiscussion((prev) => ({ ...prev, [discussionId]: mapped }));
+    } catch {
+      // Ignore request failures to avoid interrupting UI usage.
+    }
+  };
 
   const handleDiscussionClick = (id: string) => {
     setSelectedDiscussionId(id);
     setIsModalOpen(true);
+    if (!commentsByDiscussion[id]) {
+      void loadCommentsForDiscussion(id);
+    }
   };
 
   const handleOpenModal = () => {
@@ -72,6 +172,11 @@ export default function Home() {
       setSelectedDiscussionId(discussions[0].id);
     }
     setIsModalOpen(true);
+
+    const fallbackId = selectedDiscussionId ?? discussions[0]?.id;
+    if (fallbackId && !commentsByDiscussion[fallbackId]) {
+      void loadCommentsForDiscussion(fallbackId);
+    }
   };
 
   const [formData, setFormData] = useState({
@@ -101,22 +206,44 @@ export default function Home() {
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    const newDiscussion: Discussion = {
-      id: String(Date.now()),
-      title: formData.title,
-      description: formData.description,
-      author: currentUsername,
-      timeAgo: "Just now",
-      commentCount: 0,
-      votes: 1,
-      tags: [formData.course, formData.tag].filter(Boolean),
-    };
+    try {
+      const response = await fetch("/api/discussions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: formData.title,
+          description: formData.description,
+          author: currentUsername,
+          relatedCourse: formData.course,
+          tags: [formData.course, formData.tag].filter(Boolean),
+        }),
+      });
 
-    setDiscussions((prev) => [newDiscussion, ...prev]);
-    setSelectedDiscussionId(newDiscussion.id);
+      if (!response.ok) {
+        return;
+      }
+
+      const created = await response.json();
+      const newDiscussion: Discussion = {
+        id: String(created.id),
+        title: created.title,
+        description: created.description ?? created.content ?? "",
+        author: created.author,
+        timeAgo: formatTimeAgo(created.timeDate ?? created.createdAt),
+        commentCount: created.comments ?? 0,
+        votes: created.votes ?? created.likes ?? 0,
+        tags: Array.isArray(created.tags) ? created.tags : [],
+      };
+
+      setDiscussions((prev) => [newDiscussion, ...prev]);
+      setSelectedDiscussionId(newDiscussion.id);
+      setCommentsByDiscussion((prev) => ({ ...prev, [newDiscussion.id]: [] }));
+    } catch {
+      return;
+    }
 
     setFormData({
       title: "",
@@ -128,59 +255,144 @@ export default function Home() {
 
   const handleSelectDiscussion = (id: string) => {
     setSelectedDiscussionId(id);
+    if (!commentsByDiscussion[id]) {
+      void loadCommentsForDiscussion(id);
+    }
   };
 
-  const handleAddComment = (discussionId: string, body: string) => {
-    setCommentsByDiscussion((prev) => ({
-      ...prev,
-      [discussionId]: [
-        ...(prev[discussionId] ?? []),
-        {
-          id: `${discussionId}-${Date.now()}`,
-          author: currentUsername,
-          body,
-          timestamp: "Just now",
-        },
-      ],
-    }));
-  };
+  const handleAddComment = async (discussionId: string, body: string) => {
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ author: currentUsername, body }),
+      });
 
-  const handleDeleteComment = (discussionId: string, commentId: string) => {
-    setCommentsByDiscussion((prev) => {
-      const discussionComments = prev[discussionId] ?? [];
-      return {
+      if (!response.ok) {
+        return;
+      }
+
+      const created = await response.json();
+      setCommentsByDiscussion((prev) => ({
         ...prev,
-        [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
+        [discussionId]: [
+          ...(prev[discussionId] ?? []),
+          {
+            id: String(created.id),
+            author: created.author,
+            body: created.body,
+            timestamp: formatTimeAgo(created.timeDate ?? created.createdAt),
+          },
+        ],
+      }));
+
+      setDiscussions((prev) =>
+        prev.map((discussion) =>
+          discussion.id === discussionId
+            ? { ...discussion, commentCount: discussion.commentCount + 1 }
+            : discussion
+        )
+      );
+    } catch {
+      // Ignore request failures to avoid blocking the modal.
+    }
+  };
+
+  const handleDeleteComment = async (discussionId: string, commentId: string) => {
+    try {
+      const response = await fetch(
+        `/api/discussions/${encodeURIComponent(discussionId)}/comments/${encodeURIComponent(commentId)}`,
+        { method: "DELETE" }
+      );
+
+      if (!response.ok) {
+        return;
+      }
+
+      setCommentsByDiscussion((prev) => {
+        const discussionComments = prev[discussionId] ?? [];
+        return {
+          ...prev,
+          [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
+        };
+      });
+
+      setDiscussions((prev) =>
+        prev.map((discussion) =>
+          discussion.id === discussionId
+            ? { ...discussion, commentCount: Math.max(discussion.commentCount - 1, 0) }
+            : discussion
+        )
+      );
+    } catch {
+      // Ignore request failures to avoid blocking the modal.
+    }
+  };
+
+  const handleCreateDiscussion = async (courseCode: string, title: string, description: string) => {
+    try {
+      const response = await fetch("/api/discussions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          author: currentUsername,
+          relatedCourse: courseCode,
+          tags: [courseCode],
+        }),
+      });
+
+      if (!response.ok) {
+        return;
+      }
+
+      const created = await response.json();
+      const newDiscussion: Discussion = {
+        id: String(created.id),
+        title: created.title,
+        description: created.description ?? created.content ?? "",
+        author: created.author,
+        timeAgo: formatTimeAgo(created.timeDate ?? created.createdAt),
+        commentCount: created.comments ?? 0,
+        votes: created.votes ?? created.likes ?? 0,
+        tags: Array.isArray(created.tags) ? created.tags : [],
       };
-    });
+
+      setDiscussions((prev) => [newDiscussion, ...prev]);
+      setSelectedDiscussionId(newDiscussion.id);
+      setCommentsByDiscussion((prev) => ({ ...prev, [newDiscussion.id]: [] }));
+    } catch {
+      // Ignore request failures to avoid blocking the modal.
+    }
   };
 
-  const handleCreateDiscussion = (courseCode: string, title: string, description: string) => {
-    const newId = String(Date.now());
-    const newDiscussion: Discussion = {
-      id: newId,
-      title,
-      description,
-      author: currentUsername,
-      timeAgo: "Just now",
-      commentCount: 0,
-      votes: 0,
-      tags: [courseCode],
-    };
+  const handleDeleteDiscussion = async (discussionId: string) => {
+    const discussionToDelete = discussions.find((discussion) => discussion.id === discussionId);
+    if (!discussionToDelete || discussionToDelete.author !== currentUsername) {
+      return;
+    }
 
-    setDiscussions((prev) => [newDiscussion, ...prev]);
-    setSelectedDiscussionId(newId);
-  };
+    try {
+      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}`, {
+        method: "DELETE",
+      });
 
-  const handleDeleteDiscussion = (discussionId: string) => {
-    setDiscussions((prev) => prev.filter((discussion) => discussion.id !== discussionId));
-    setCommentsByDiscussion((prev) => {
-      const updated = { ...prev };
-      delete updated[discussionId];
-      return updated;
-    });
-    if (selectedDiscussionId === discussionId) {
-      setSelectedDiscussionId(null);
+      if (!response.ok) {
+        return;
+      }
+
+      setDiscussions((prev) => prev.filter((discussion) => discussion.id !== discussionId));
+      setCommentsByDiscussion((prev) => {
+        const updated = { ...prev };
+        delete updated[discussionId];
+        return updated;
+      });
+      if (selectedDiscussionId === discussionId) {
+        setSelectedDiscussionId(null);
+      }
+    } catch {
+      // Ignore request failures to avoid blocking the modal.
     }
   };
 
@@ -451,25 +663,25 @@ export default function Home() {
               <div className="space-y-3">
                 {topProfessors.map((professor) => (
                   <div
-                    key={professor.id}
+                    key={professor.professorName}
                     className="cursor-pointer rounded-xl transition hover:bg-[#f9fafb]"
                   >
                     <div className="flex items-center gap-3 px-3 py-2.5">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#b0002a] text-sm font-bold text-white">
-                        {professor.initials}
+                        {initialsFromName(professor.professorName)}
                       </div>
 
                       <div>
                         <p className="text-sm font-semibold text-[#111827]">
-                          {professor.name}
+                          {professor.professorName}
                         </p>
 
                         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6b7280]">
                           <span className="text-[#f4b400]">⭐</span>
                           <span className="font-semibold text-[#111827]">
-                            {professor.rating}
+                            {professor.averageRating}
                           </span>
-                          <span>({professor.reviews} reviews)</span>
+                          <span>({professor.totalReviewCount} reviews)</span>
                         </div>
                       </div>
                     </div>
