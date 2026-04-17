@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import Image from "next/image";
 import { useAuth } from "../AuthProvider";
 
@@ -11,6 +11,7 @@ const Navbar = () => {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const { isLoggedIn, logout } = useAuth();
 
   useEffect(() => {
@@ -30,7 +31,6 @@ const Navbar = () => {
 
   return (
     <nav className="flex min-h-[80px] items-center justify-between border-b border-gray-100 bg-white px-13 py-4">
-      {/* Logo */}
       <Link
         href="/"
         className="group flex items-center gap-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
@@ -50,13 +50,16 @@ const Navbar = () => {
         </span>
       </Link>
 
-      {/* Search Bar */}
       <div className="max-w-2xl flex-grow px-12">
         <form
           onSubmit={(event) => {
             event.preventDefault();
             const trimmed = searchText.trim();
-            router.push(trimmed ? `/courses?search=${encodeURIComponent(trimmed)}` : "/courses");
+            router.push(
+              trimmed
+                ? `/courses?search=${encodeURIComponent(trimmed)}`
+                : "/courses"
+            );
           }}
         >
           <div
@@ -77,7 +80,6 @@ const Navbar = () => {
         </form>
       </div>
 
-      {/* Courses and Mini-Courses */}
       <div className="flex items-center gap-4">
         <Link
           href="/courses"
@@ -94,20 +96,33 @@ const Navbar = () => {
         </Link>
 
         {isLoggedIn ? (
-          <div className="ml-4 flex items-center gap-3">
-            <Link href="/profile">
-              <button className="rounded-xl border border-[#bb0d2f] px-6 py-2.5 text-base font-bold text-[#bb0d2f] transition-colors hover:bg-[#fef2f2]">
-                Profile
+          pathname === "/profile" ? (
+            <div className="ml-4">
+              <button
+                onClick={handleLogout}
+                className="rounded-xl bg-[#bb0d2f] px-6 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]"
+              >
+                Log Out
               </button>
-            </Link>
-
-            <button
-              onClick={handleLogout}
-              className="rounded-xl bg-[#bb0d2f] px-6 py-2.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#9a0b27]"
-            >
-              Logout
-            </button>
-          </div>
+            </div>
+          ) : (
+            <div className="ml-4">
+              <Link
+                href="/profile"
+                className="block rounded-full transition-transform duration-200 hover:scale-105"
+              >
+                <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-[#bb0d2f] bg-[#fdf2f4] shadow-sm">
+                  <Image
+                    src="/images/profile-placeholder.png"
+                    alt="Profile"
+                    width={44}
+                    height={44}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </Link>
+            </div>
+          )
         ) : (
           <div className="ml-4">
             <button
