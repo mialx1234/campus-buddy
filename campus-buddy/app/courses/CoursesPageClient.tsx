@@ -6,6 +6,7 @@ import Navbar from "../components/Navbar";
 import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 
+
 const coursesData = {
   "1000 Level": {
     subtitle: "Foundational Courses",
