@@ -1,116 +1,142 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import { useAuth } from "../../AuthProvider";
 import { useParams } from "next/navigation";
+import Footer from "../../components/Footer";
 
-const discussionData = [
-  {
-    id: "csci-1301-loops",
-    courseCode: "CSCI 1301",
-    courseName: "Introduction to Programming",
-    title: "Need help with Java loops",
-    description:
-      "I am stuck on nested for loops in the CSCI 1301 lab. Can someone share a simple example?",
-    author: "Alex W.",
-    timeAgo: "45m ago",
-    votes: 12,
-    tags: ["Java", "Loops"],
-    comments: [
-      {
-        id: "loop-comment-1",
-        author: "Jordan",
-        body: "Try writing the outer loop first, then think about what should repeat inside.",
-        timestamp: "30m ago",
-      },
-      {
-        id: "loop-comment-2",
-        author: "Ava",
-        body: "It helped me to draw a small table of row and column values before coding it.",
-        timestamp: "18m ago",
-      },
-    ],
-  },
-  {
-    id: "csci-1301-recursion",
-    courseCode: "CSCI 1301",
-    courseName: "Introduction to Programming",
-    title: "Best resources for studying recursion",
-    description:
-      "What is the easiest way to learn recursion before the next quiz?",
-    author: "Mia T.",
-    timeAgo: "2h ago",
-    votes: 18,
-    tags: ["Recursion", "Study Tips"],
-    comments: [
-      {
-        id: "recursion-comment-1",
-        author: "Leo",
-        body: "Start with base case and smallest example first. That made it click for me.",
-        timestamp: "1h ago",
-      },
-    ],
-  },
-  {
-    id: "csci-1302-project-idea",
-    courseCode: "CSCI 1302",
-    courseName: "Software Development",
-    title: "Project idea for software development",
-    description:
-      "Does anyone have a good project idea for CSCI 1302 that uses APIs?",
-    author: "Jordan S.",
-    timeAgo: "1h ago",
-    votes: 8,
-    tags: ["Projects", "APIs"],
-    comments: [
-      {
-        id: "api-comment-1",
-        author: "Nina",
-        body: "A campus event finder or weather dashboard could be a nice API project.",
-        timestamp: "25m ago",
-      },
-    ],
-  },
-  {
-    id: "csci-2670-linked-lists",
-    courseCode: "CSCI 2670",
-    courseName: "Data Structures",
-    title: "Help understanding linked lists",
-    description:
-      "Can someone explain the difference between singly and doubly linked lists?",
-    author: "Sam K.",
-    timeAgo: "3h ago",
-    votes: 10,
-    tags: ["Data Structures", "Linked Lists"],
-    comments: [
-      {
-        id: "list-comment-1",
-        author: "Maya",
-        body: "Singly linked lists only move forward, while doubly linked lists can move both ways.",
-        timestamp: "50m ago",
-      },
-    ],
-  },
-];
+type Discussion = {
+  id: string;
+  title: string;
+  content?: string;
+  description?: string;
+  author: string;
+  timeDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  votes?: number;
+  likes?: number;
+  tags: string[];
+  relatedCourse: string;
+};
+
+type Comment = {
+  id: string;
+  discussionId: string;
+  author: string;
+  body: string;
+  timeDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
 
 export default function DiscussionDetailPage() {
   const { isLoggedIn } = useAuth();
   const params = useParams();
-  const discussionId = decodeURIComponent(params.discussionId as string);
+  const discussionId = params.discussionId as string;
 
-  const discussion = discussionData.find((item) => item.id === discussionId);
-
+  const [discussion, setDiscussion] = useState<Discussion | null>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [commentText, setCommentText] = useState("");
-  const [comments, setComments] = useState(discussion?.comments ?? []);
+  const [loading, setLoading] = useState(true);
+  const [commentLoading, setCommentLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const currentUsername =
     typeof window !== "undefined"
       ? localStorage.getItem("username") || "You"
       : "You";
 
-  if (!discussion) {
+  useEffect(() => {
+    const loadDiscussionPage = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const discussionResponse = await fetch(
+          `/api/discussions/${encodeURIComponent(discussionId)}`
+        );
+
+        if (!discussionResponse.ok) {
+          setError("Discussion not found.");
+          setLoading(false);
+          return;
+        }
+
+        const discussionData = await discussionResponse.json();
+        setDiscussion(discussionData);
+
+        const commentsResponse = await fetch(
+          `/api/discussions/${encodeURIComponent(discussionId)}/comments`
+        );
+
+        if (commentsResponse.ok) {
+          const commentsData = await commentsResponse.json();
+          setComments(commentsData);
+        } else {
+          setComments([]);
+        }
+      } catch (err) {
+        setError("Failed to load discussion.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadDiscussionPage();
+  }, [discussionId]);
+
+  const handleAddComment = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+
+    setCommentLoading(true);
+
+    try {
+      const response = await fetch(
+        `/api/discussions/${encodeURIComponent(discussionId)}/comments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            authorName: currentUsername,
+            body: commentText.trim(),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        return;
+      }
+
+      setComments((prev) => [...prev, data]);
+      setCommentText("");
+    } catch (err) {
+      console.error("Failed to post comment:", err);
+    } finally {
+      setCommentLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc]">
+        <Navbar />
+        <main className="mx-auto max-w-5xl px-6 py-10">
+          <p className="text-sm text-slate-500">Loading discussion...</p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!discussion || error) {
     return (
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
@@ -119,7 +145,7 @@ export default function DiscussionDetailPage() {
             Discussion not found
           </h1>
           <p className="mt-3 text-slate-600">
-            We couldn&apos;t find this discussion page.
+            {error || "We couldn&apos;t find this discussion page."}
           </p>
           <Link
             href="/courses"
@@ -128,24 +154,14 @@ export default function DiscussionDetailPage() {
             Back to Courses
           </Link>
         </main>
+        <Footer />
       </div>
     );
   }
 
-  const handleAddComment = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!commentText.trim()) return;
-
-    const newComment = {
-      id: `${discussion.id}-${Date.now()}`,
-      author: currentUsername,
-      body: commentText.trim(),
-      timestamp: "Just now",
-    };
-
-    setComments((prev) => [...prev, newComment]);
-    setCommentText("");
-  };
+  const displayBody = discussion.content || discussion.description || "";
+  const displayVotes = discussion.votes ?? discussion.likes ?? 0;
+  const displayTime = discussion.timeDate || discussion.createdAt || "Recently";
 
   return (
     <div className="min-h-screen bg-[#f8fafc]">
@@ -153,15 +169,15 @@ export default function DiscussionDetailPage() {
 
       <main className="mx-auto max-w-5xl px-6 py-10">
         <Link
-          href={`/courses/${encodeURIComponent(discussion.courseCode)}`}
+          href={`/courses/${encodeURIComponent(discussion.relatedCourse)}`}
           className="mb-6 inline-block text-sm font-medium text-[#BA0C2F] hover:underline"
         >
-          ← Back to {discussion.courseCode}
+          ← Back to {discussion.relatedCourse}
         </Link>
 
         <section className="rounded-3xl bg-white p-8 shadow-sm">
           <p className="text-sm font-semibold uppercase tracking-wide text-[#BA0C2F]">
-            {discussion.courseCode} · {discussion.courseName}
+            {discussion.relatedCourse}
           </p>
 
           <h1 className="mt-2 text-4xl font-bold text-slate-900">
@@ -171,9 +187,9 @@ export default function DiscussionDetailPage() {
           <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-500">
             <span>Posted by {discussion.author}</span>
             <span>•</span>
-            <span>{discussion.timeAgo}</span>
+            <span>{displayTime}</span>
             <span>•</span>
-            <span>{discussion.votes} votes</span>
+            <span>{displayVotes} votes</span>
           </div>
 
           <div className="mt-5 flex flex-wrap gap-2">
@@ -188,7 +204,7 @@ export default function DiscussionDetailPage() {
           </div>
 
           <p className="mt-6 text-base leading-8 text-slate-700">
-            {discussion.description}
+            {displayBody}
           </p>
         </section>
 
@@ -198,18 +214,26 @@ export default function DiscussionDetailPage() {
           </h2>
 
           <div className="space-y-4">
-            {comments.map((comment) => (
-              <div
-                key={comment.id}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-slate-900">{comment.author}</p>
-                  <p className="text-sm text-slate-500">{comment.timestamp}</p>
+            {comments.length > 0 ? (
+              comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-slate-900">{comment.author}</p>
+                    <p className="text-sm text-slate-500">
+                      {comment.timeDate || comment.createdAt || "Recently"}
+                    </p>
+                  </div>
+                  <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
                 </div>
-                <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
+              ))
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-5 text-slate-500">
+                No replies yet.
               </div>
-            ))}
+            )}
           </div>
 
           {isLoggedIn ? (
@@ -230,9 +254,10 @@ export default function DiscussionDetailPage() {
               />
               <button
                 type="submit"
-                className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26]"
+                disabled={commentLoading}
+                className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
               >
-                Post Comment
+                {commentLoading ? "Posting..." : "Post Comment"}
               </button>
             </form>
           ) : (
@@ -250,6 +275,8 @@ export default function DiscussionDetailPage() {
           )}
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }
