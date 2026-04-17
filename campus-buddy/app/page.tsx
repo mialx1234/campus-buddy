@@ -13,7 +13,6 @@ import {
   topProfessors,
 } from "./mockData";
 import { useAuth } from "./AuthProvider";
-import CourseDiscussionModal from "./components/CourseDiscussionModal";
 
 type Discussion = {
   id: string;
@@ -26,11 +25,11 @@ type Discussion = {
   tags: string[];
 };
 
-type Comment = {
-  id: string;
-  author: string;
-  body: string;
-  timestamp: string;
+const discussionIdMap: Record<string, string> = {
+  "Need help with Java loops": "csci-1301-loops",
+  "Best resources for studying recursion": "csci-1301-recursion",
+  "Project idea for software development": "csci-1302-project-idea",
+  "Help understanding linked lists": "csci-2670-linked-lists",
 };
 
 export default function Home() {
@@ -39,40 +38,11 @@ export default function Home() {
   const [discussions, setDiscussions] = useState<Discussion[]>(() =>
     trendingDiscussions.map((discussion) => ({
       ...discussion,
-      id: String(discussion.id),
+      id:
+        discussionIdMap[discussion.title] ??
+        String(discussion.id ?? discussion.title),
     }))
   );
-  const [selectedDiscussionId, setSelectedDiscussionId] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({
-    "1": [
-      { id: "1-1", author: "Jordan", body: "Try starting with the topics your professor emphasized.", timestamp: "30m ago" },
-      { id: "1-2", author: "Ava", body: "Review the practice problems and past exams in the course portal.", timestamp: "18m ago" },
-    ],
-    "2": [
-      { id: "2-1", author: "Mia", body: "Post your skills and availability so teammates can match better.", timestamp: "1h ago" },
-    ],
-    "3": [
-      { id: "3-1", author: "Noah", body: "Wednesdays at Tate are great and usually quiet after 6pm.", timestamp: "2h ago" },
-    ],
-  });
-
-  useEffect(() => {
-    const username = localStorage.getItem("username") || "You";
-    setCurrentUsername(username);
-  }, []);
-
-  const handleDiscussionClick = (id: string) => {
-    setSelectedDiscussionId(id);
-    setIsModalOpen(true);
-  };
-
-  const handleOpenModal = () => {
-    if (!selectedDiscussionId && discussions.length > 0) {
-      setSelectedDiscussionId(discussions[0].id);
-    }
-    setIsModalOpen(true);
-  };
 
   const [formData, setFormData] = useState({
     title: "",
@@ -80,6 +50,11 @@ export default function Home() {
     course: "",
     tag: "",
   });
+
+  useEffect(() => {
+    const username = localStorage.getItem("username") || "You";
+    setCurrentUsername(username);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -111,7 +86,6 @@ export default function Home() {
     };
 
     setDiscussions((prev) => [newDiscussion, ...prev]);
-    setSelectedDiscussionId(newDiscussion.id);
 
     setFormData({
       title: "",
@@ -119,64 +93,6 @@ export default function Home() {
       course: "",
       tag: "",
     });
-  };
-
-  const handleSelectDiscussion = (id: string) => {
-    setSelectedDiscussionId(id);
-  };
-
-  const handleAddComment = (discussionId: string, body: string) => {
-    setCommentsByDiscussion((prev) => ({
-      ...prev,
-      [discussionId]: [
-        ...(prev[discussionId] ?? []),
-        {
-          id: `${discussionId}-${Date.now()}`,
-          author: currentUsername,
-          body,
-          timestamp: "Just now",
-        },
-      ],
-    }));
-  };
-
-  const handleDeleteComment = (discussionId: string, commentId: string) => {
-    setCommentsByDiscussion((prev) => {
-      const discussionComments = prev[discussionId] ?? [];
-      return {
-        ...prev,
-        [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
-      };
-    });
-  };
-
-  const handleCreateDiscussion = (courseCode: string, title: string, description: string) => {
-    const newId = String(Date.now());
-    const newDiscussion: Discussion = {
-      id: newId,
-      title,
-      description,
-      author: currentUsername,
-      timeAgo: "Just now",
-      commentCount: 0,
-      votes: 0,
-      tags: [courseCode],
-    };
-
-    setDiscussions((prev) => [newDiscussion, ...prev]);
-    setSelectedDiscussionId(newId);
-  };
-
-  const handleDeleteDiscussion = (discussionId: string) => {
-    setDiscussions((prev) => prev.filter((discussion) => discussion.id !== discussionId));
-    setCommentsByDiscussion((prev) => {
-      const updated = { ...prev };
-      delete updated[discussionId];
-      return updated;
-    });
-    if (selectedDiscussionId === discussionId) {
-      setSelectedDiscussionId(null);
-    }
   };
 
   return (
@@ -366,28 +282,32 @@ export default function Home() {
                 </h2>
               </div>
 
-              <button
-                onClick={handleOpenModal}
+              <Link
+                href="/courses"
                 className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
               >
                 View All
                 <ArrowRight className="h-5 w-5" />
-              </button>
+              </Link>
             </div>
 
             <div className="space-y-6">
               {discussions.map((discussion) => (
-                <DiscussionCard
+                <Link
                   key={discussion.id}
-                  title={discussion.title}
-                  description={discussion.description}
-                  author={discussion.author}
-                  timeAgo={discussion.timeAgo}
-                  commentCount={discussion.commentCount}
-                  votes={discussion.votes}
-                  tags={discussion.tags}
-                  onClick={() => handleDiscussionClick(discussion.id)}
-                />
+                  href={`/discussions/${encodeURIComponent(discussion.id)}`}
+                  className="block"
+                >
+                  <DiscussionCard
+                    title={discussion.title}
+                    description={discussion.description}
+                    author={discussion.author}
+                    timeAgo={discussion.timeAgo}
+                    commentCount={discussion.commentCount}
+                    votes={discussion.votes}
+                    tags={discussion.tags}
+                  />
+                </Link>
               ))}
             </div>
 
@@ -413,7 +333,11 @@ export default function Home() {
                 {popularCourses.map((course) => (
                   <Link
                     key={course.id}
-                    href={isLoggedIn ? `/courses?search=${encodeURIComponent(course.courseCode)}` : "/login"}
+                    href={
+                      isLoggedIn
+                        ? `/courses?search=${encodeURIComponent(course.courseCode)}`
+                        : "/login"
+                    }
                     className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
                   >
                     <p className="text-lg font-semibold text-[#111827]">
@@ -467,26 +391,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {isModalOpen && (
-        <CourseDiscussionModal
-          courseCode="CSCI 1302"
-          courseName="Software Development"
-          discussions={discussions.map((discussion) => ({
-            ...discussion,
-            comments: discussion.commentCount,
-          }))}
-          selectedDiscussionId={selectedDiscussionId}
-          commentsByDiscussion={commentsByDiscussion}
-          currentUsername={currentUsername}
-          onClose={() => setIsModalOpen(false)}
-          onSelectDiscussion={handleSelectDiscussion}
-          onAddComment={handleAddComment}
-          onCreateDiscussion={handleCreateDiscussion}
-          onDeleteDiscussion={handleDeleteDiscussion}
-          onDeleteComment={handleDeleteComment}
-        />
-      )}
 
       <Footer />
     </div>
