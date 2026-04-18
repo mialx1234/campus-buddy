@@ -1,9 +1,27 @@
 import { NextResponse } from "next/server";
 
 import connectMongoDB from "@/config/mongodb";
+import Course from "@/models/courseSchema";
 import ProfessorReview from "@/models/professorReviewSchema";
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+type ProfessorSummary = {
+  professorName: string;
+  department?: string;
+  averageRating: number;
+  totalReviewCount: number;
+  coursesTaught: string[];
+};
+
+const splitProfessorNames = (value?: string) => {
+  if (!value?.trim()) return [];
+
+  return value
+    .split(/[,&/]|\band\b/gi)
+    .map((name) => name.trim())
+    .filter(Boolean);
+};
 
 export async function GET(request: Request) {
   try {
@@ -23,7 +41,7 @@ export async function GET(request: Request) {
       match.professorName = { $regex: escapeRegex(search), $options: "i" };
     }
 
-    const summaries = await ProfessorReview.aggregate([
+    const reviewSummaries = await ProfessorReview.aggregate([
       { $match: match },
       {
         $group: {
@@ -40,12 +58,89 @@ export async function GET(request: Request) {
           _id: 0,
           professorName: "$_id",
           department: 1,
-          averageRating: { $round: ["$averageRating", 2] },
+          averageRating: 1,
           totalReviewCount: 1,
           coursesTaught: 1,
         },
       },
     ]);
+
+    const professorMap = new Map<string, ProfessorSummary>();
+
+    for (const summary of reviewSummaries as Array<{
+      professorName: string;
+      department?: string;
+      averageRating?: number;
+      totalReviewCount?: number;
+      coursesTaught?: string[];
+    }>) {
+      const key = summary.professorName.toLowerCase();
+      professorMap.set(key, {
+        professorName: summary.professorName,
+        department: summary.department,
+        averageRating: Number(summary.averageRating ?? 0),
+        totalReviewCount: Number(summary.totalReviewCount ?? 0),
+        coursesTaught: Array.isArray(summary.coursesTaught) ? summary.coursesTaught : [],
+      });
+    }
+
+    const courses = await Course.find({}, "code department professor averageRating").lean();
+    const normalizedSearch = search?.toLowerCase() ?? "";
+    const normalizedDepartment = department?.toLowerCase() ?? "";
+
+    for (const course of courses as Array<{
+      code?: string;
+      department?: string;
+      professor?: string;
+      averageRating?: number;
+    }>) {
+      const courseCode = course.code?.trim();
+      const departmentValue = course.department?.trim();
+      const professorNames = splitProfessorNames(course.professor);
+
+      if (normalizedDepartment && departmentValue?.toLowerCase() !== normalizedDepartment) {
+        continue;
+      }
+
+      for (const professorName of professorNames) {
+        if (normalizedSearch && !professorName.toLowerCase().includes(normalizedSearch)) {
+          continue;
+        }
+
+        const key = professorName.toLowerCase();
+        const existing = professorMap.get(key);
+
+        if (existing) {
+          if (courseCode && !existing.coursesTaught.includes(courseCode)) {
+            existing.coursesTaught.push(courseCode);
+          }
+          if (!existing.department && departmentValue) {
+            existing.department = departmentValue;
+          }
+          continue;
+        }
+
+        professorMap.set(key, {
+          professorName,
+          department: departmentValue,
+          averageRating: Number(course.averageRating ?? 0),
+          totalReviewCount: 0,
+          coursesTaught: courseCode ? [courseCode] : [],
+        });
+      }
+    }
+
+    const summaries = Array.from(professorMap.values())
+      .map((summary) => ({
+        ...summary,
+        averageRating: Number(summary.averageRating.toFixed(2)),
+      }))
+      .sort(
+        (a, b) =>
+          b.averageRating - a.averageRating ||
+          b.totalReviewCount - a.totalReviewCount ||
+          a.professorName.localeCompare(b.professorName)
+      );
 
     return NextResponse.json(summaries);
   } catch (error) {
