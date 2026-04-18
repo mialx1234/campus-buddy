@@ -144,6 +144,100 @@ function PopularCard({ course }: { course: PopularMiniCourse }) {
   );
 }
 
+interface CreateMiniCourseModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (subject: string) => void;
+  isLoading: boolean;
+  existingTopics: string[];
+}
+
+function CreateMiniCourseModal({ isOpen, onClose, onSubmit, isLoading, existingTopics }: CreateMiniCourseModalProps) {
+  const [subject, setSubject] = useState("");
+  const [error, setError] = useState("");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    if (!subject.trim()) {
+      setError("Please enter a subject name");
+      return;
+    }
+
+    // Check if subject already exists (case-insensitive)
+    const subjectLower = subject.trim().toLowerCase();
+    const exists = existingTopics.some(topic => topic.toLowerCase() === subjectLower);
+
+    if (exists) {
+      setError("This subject already exists");
+      return;
+    }
+
+    onSubmit(subject.trim());
+    setSubject("");
+  };
+
+  const handleClose = () => {
+    setSubject("");
+    setError("");
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-card rounded-lg p-6 w-full max-w-md shadow-lg">
+        <h2 className="text-xl font-bold text-foreground mb-4">
+          Create a New Mini-Course Subject
+        </h2>
+        
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="subject" className="block text-sm font-medium text-foreground mb-2">
+              Subject Name
+            </label>
+            <input
+              id="subject"
+              type="text"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="e.g., Web Development, Cloud Computing..."
+              className="w-full px-4 py-2 border border-border rounded-lg bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-red-600"
+              disabled={isLoading}
+            />
+            {error && (
+              <p className="text-red-600 text-sm mt-2">{error}</p>
+            )}
+            <p className="text-xs text-muted-foreground mt-1">
+              Enter a subject you'd like to learn about. We'll search YouTube for relevant tutorials.
+            </p>
+          </div>
+
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-border rounded-lg text-foreground font-semibold hover:bg-muted transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition-colors disabled:opacity-50"
+            >
+              {isLoading ? "Creating..." : "Create"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function MiniCoursesPage() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get("search") ?? "";
@@ -158,12 +252,78 @@ export default function MiniCoursesPage() {
       return [];
     }
   });
+  const [customTopics, setCustomTopics] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("customMiniCourseTopics") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
   const [isYoutubeLoading, setIsYoutubeLoading] = useState(false);
   const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCreatingTopic, setIsCreatingTopic] = useState(false);
+
+  // Load custom topics from database on mount
+  useEffect(() => {
+    const loadCustomTopics = async () => {
+      try {
+        const response = await fetch("/api/minicourses");
+        if (response.ok) {
+          const data = await response.json();
+          const subjects = data.map((item: any) => item.subject);
+          setCustomTopics(subjects);
+          localStorage.setItem("customMiniCourseTopics", JSON.stringify(subjects));
+        }
+      } catch (error) {
+        console.error("Error loading custom topics:", error);
+      }
+    };
+    loadCustomTopics();
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("savedMiniCourses", JSON.stringify(savedCourses));
   }, [savedCourses]);
+
+  useEffect(() => {
+    localStorage.setItem("customMiniCourseTopics", JSON.stringify(customTopics));
+  }, [customTopics]);
+
+  const handleCreateMiniCourse = async (subject: string) => {
+    setIsCreatingTopic(true);
+    try {
+      const response = await fetch("/api/minicourses", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ subject }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to create mini course subject");
+      }
+
+      const newSubject = await response.json();
+      
+      // Add the new topic to custom topics
+      const updatedTopics = [...customTopics, newSubject.subject];
+      setCustomTopics(updatedTopics);
+      localStorage.setItem("customMiniCourseTopics", JSON.stringify(updatedTopics));
+      
+      // Set the active topic to the newly created one
+      setActiveTopic(newSubject.subject);
+      setIsModalOpen(false);
+    } catch (error) {
+      console.error("Error creating mini-course subject:", error);
+      alert(error instanceof Error ? error.message : "Failed to create mini course subject");
+    } finally {
+      setIsCreatingTopic(false);
+    }
+  };
 
   const handleToggleSaveCourse = (course: MiniCourse) => {
     setSavedCourses((prev) => {
@@ -216,6 +376,9 @@ export default function MiniCoursesPage() {
 
   const isCourseSaved = (course: MiniCourse) => savedCourses.some((saved) => String(saved.id) === String(course.id));
 
+  // Combine default topics with custom topics
+  const allTopics = miniCoursesTopics.concat(customTopics);
+
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
@@ -242,7 +405,7 @@ export default function MiniCoursesPage() {
               <span className="font-bold text-sm text-foreground">Filter by Topic</span>
             </div>
             <div className="flex flex-col gap-2 mb-6">
-              {miniCoursesTopics.map(topic => (
+              {allTopics.map(topic => (
                 <button
                   key={topic}
                   onClick={() => setActiveTopic(topic)}
@@ -256,7 +419,10 @@ export default function MiniCoursesPage() {
                 </button>
               ))}
             </div>
-            <button className="w-full bg-red-600 text-white rounded px-4 py-2 font-semibold hover:bg-red-700 transition-colors">
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="w-full bg-red-600 text-white rounded px-4 py-2 font-semibold hover:bg-red-700 transition-colors"
+            >
               Create Mini-Course
             </button>
           </aside>
@@ -326,6 +492,13 @@ export default function MiniCoursesPage() {
         </div>
       </main>
       <Footer />
+      <CreateMiniCourseModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={handleCreateMiniCourse}
+        isLoading={isCreatingTopic}
+        existingTopics={allTopics}
+      />
     </div>
   );
 }
