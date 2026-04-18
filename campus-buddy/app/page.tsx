@@ -223,11 +223,6 @@ export default function Home() {
     tag: "",
   });
 
-  useEffect(() => {
-    const username = localStorage.getItem("username") || "You";
-    setCurrentUsername(username);
-  }, []);
-
   const handleLogout = () => {
     logout();
   };

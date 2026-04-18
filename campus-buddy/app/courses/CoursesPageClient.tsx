@@ -137,7 +137,7 @@ export default function CoursesPageClient() {
         courseCode,
         courseName,
         description: `${courseName} (${courseDepartment})`,
-        rating: Number.isFinite(numericRating) ? Number(numericRating.toFixed(1)) : 0,
+        rating: Number.isFinite(numericRating) ? Math.round(numericRating * 10) / 10 : 0,
         discussions: 0,
         professors,
       };

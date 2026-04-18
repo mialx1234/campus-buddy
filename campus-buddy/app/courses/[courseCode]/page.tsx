@@ -68,7 +68,7 @@ export default async function CourseDetailPage({
   await connectMongoDB();
 
   const [course, discussionsRaw, professorsRaw] = await Promise.all([
-    Course.findOne({ code: { $regex: `^${escapedCode}$`, $options: "i" } }, "code title department averageRating").lean(),
+    Course.findOne({ code: normalizedCourseCode }, "code title department averageRating").lean(),
     Post.find(
       { courseCode: { $regex: `^${escapedCode}$`, $options: "i" } },
       "title content authorName createdAt commentsCount upvotes tags"
