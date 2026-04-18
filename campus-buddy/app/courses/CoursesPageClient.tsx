@@ -1,158 +1,185 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Navbar from "../components/Navbar";
 import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 
+type ApiCourse = {
+  code: string;
+  title: string;
+  professor?: string;
+  department?: string;
+  averageRating?: number;
+};
 
-const coursesData = {
-  "1000 Level": {
-    subtitle: "Foundational Courses",
-    courses: [
-      {
-        courseCode: "CSCI 1301",
-        courseName: "Introduction to Programming",
-        description: "Fundamentals of programming using Java",
-        rating: 4.5,
-        discussions: 245,
-        professors: ["Dr. Smith", "Dr. Johnson"],
-      },
-      {
-        courseCode: "CSCI 1302",
-        courseName: "Software Development",
-        description: "Object-oriented programming and software design",
-        rating: 4.2,
-        discussions: 189,
-        professors: ["Prof. John Smith", "Dr. Williams"],
-      },
-      {
-        courseCode: "MATH 1113",
-        courseName: "Pre-Calculus",
-        description: "Functions, trigonometry, and analytical geometry",
-        rating: 3.9,
-        discussions: 312,
-        professors: ["Dr. Davis", "Dr. Brown"],
-      },
-    ],
-  },
-  "2000 Level": {
-    subtitle: "Intermediate Courses",
-    courses: [
-      {
-        courseCode: "CSCI 2610",
-        courseName: "Discrete Mathematics",
-        description: "Logic, sets, relations, and graph theory",
-        rating: 4.1,
-        discussions: 156,
-        professors: ["Dr. Anderson", "Dr. Martinez"],
-      },
-      {
-        courseCode: "CSCI 2670",
-        courseName: "Data Structures",
-        description: "Advanced data structures and algorithms",
-        rating: 4.6,
-        discussions: 203,
-        professors: ["Dr. Garcia", "Dr. Lee"],
-      },
-      {
-        courseCode: "MATH 2250",
-        courseName: "Calculus I",
-        description: "Limits, derivatives, and integration",
-        rating: 4.0,
-        discussions: 278,
-        professors: ["Dr. Taylor", "Dr. White"],
-        isHighlighted: true,
-      },
-    ],
-  },
-  "3000 Level": {
-    subtitle: "Advanced Courses",
-    courses: [
-      {
-        courseCode: "CSCI 3030",
-        courseName: "Computing Ethics & Society",
-        description: "Ethical implications of computing technologies",
-        rating: 4.3,
-        discussions: 134,
-        professors: ["Dr. Moore", "Dr. Jackson"],
-      },
-      {
-        courseCode: "CSCI 3360",
-        courseName: "Data Science I",
-        description: "Introduction to data analysis and machine learning",
-        rating: 4.7,
-        discussions: 198,
-        professors: ["Dr. Harris", "Dr. Clark"],
-      },
-      {
-        courseCode: "CSCI 3410",
-        courseName: "Database Management",
-        description: "Relational databases and SQL programming",
-        rating: 4.4,
-        discussions: 167,
-        professors: ["Dr. Lewis", "Dr. Robinson"],
-      },
-    ],
-  },
+type CourseCardData = {
+  courseCode: string;
+  courseName: string;
+  description: string;
+  rating: number;
+  discussions: number;
+  professors: string[];
+};
+
+const levelSubtitleByLevel: Record<string, string> = {
+  "1000 Level": "Foundational Courses",
+  "2000 Level": "Intermediate Courses",
+  "3000 Level": "Advanced Courses",
+  "4000 Level": "Upper-Level Courses",
+  "5000+ Level": "Graduate Courses",
+  Other: "Special Topics",
+};
+
+const getLevelLabel = (courseCode: string) => {
+  const match = courseCode.match(/\b(\d{4})\b/);
+  if (!match) return "Other";
+
+  const numericCode = Number(match[1]);
+  if (Number.isNaN(numericCode)) return "Other";
+
+  if (numericCode >= 5000) return "5000+ Level";
+  const thousandLevel = Math.floor(numericCode / 1000) * 1000;
+  if (thousandLevel >= 1000 && thousandLevel <= 4000) {
+    return `${thousandLevel} Level`;
+  }
+
+  return "Other";
+};
+
+const compareLevelOrder = (a: string, b: string) => {
+  const getRank = (label: string) => {
+    if (label === "Other") return 9999;
+    if (label === "5000+ Level") return 5000;
+    const parsed = Number(label.split(" ")[0]);
+    return Number.isNaN(parsed) ? 9998 : parsed;
+  };
+
+  return getRank(a) - getRank(b);
+};
+
+const splitProfessors = (value?: string) => {
+  if (!value?.trim()) return [];
+  return value
+    .split(/[,&/]|\band\b/gi)
+    .map((part) => part.trim())
+    .filter(Boolean);
 };
 
 export default function CoursesPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [selectedDepartment, setSelectedDepartment] = useState<string>("All");
+  const [courses, setCourses] = useState<ApiCourse[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const searchQuery = searchParams.get("search")?.trim().toLowerCase() ?? "";
+
+  useEffect(() => {
+    const loadCourses = async () => {
+      setIsLoading(true);
+      setLoadError(null);
+
+      try {
+        const response = await fetch("/api/courses?limit=1000");
+        if (!response.ok) {
+          throw new Error("Failed to fetch courses");
+        }
+
+        const data = await response.json();
+        setCourses(Array.isArray(data) ? (data as ApiCourse[]) : []);
+      } catch {
+        setCourses([]);
+        setLoadError("Could not load courses right now.");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    void loadCourses();
+  }, []);
 
   const handleCourseClick = (courseCode: string) => {
     const encodedCourseCode = encodeURIComponent(courseCode);
     router.push(`/courses/${encodedCourseCode}`);
   };
 
-  const departments = [
-    "All",
-    ...new Set(
-      Object.values(coursesData).flatMap((level) =>
-        level.courses.map((course) => course.courseCode.split(" ")[0])
-      )
-    ),
-  ];
+  const departments = useMemo(
+    () => [
+      "All",
+      ...new Set(
+        courses
+          .map((course) => course.department?.trim() || course.code.split(" ")[0])
+          .filter(Boolean)
+      ),
+    ],
+    [courses]
+  );
 
-  const getFilteredCourses = () => {
-    const filtered: Record<
-      string,
-      { subtitle: string; courses: typeof coursesData["1000 Level"]["courses"] }
-    > = {};
+  const filteredByLevel = useMemo(() => {
+    const filtered: Record<string, { subtitle: string; courses: CourseCardData[] }> = {};
 
-    Object.entries(coursesData).forEach(([level, data]) => {
-      const filteredCourses = data.courses.filter((course) => {
-        const departmentMatch =
-          selectedDepartment === "All" ||
-          course.courseCode.startsWith(selectedDepartment);
+    courses.forEach((course) => {
+      const courseCode = String(course.code ?? "").trim();
+      const courseName = String(course.title ?? "").trim();
+      if (!courseCode || !courseName) {
+        return;
+      }
 
-        const searchMatch =
-          !searchQuery ||
-          [
-            course.courseCode,
-            course.courseName,
-            course.description,
-            ...course.professors,
-          ].some((value) => value.toLowerCase().includes(searchQuery));
+      const courseDepartment = course.department?.trim() || courseCode.split(" ")[0];
+      const professors = splitProfessors(course.professor);
+      const numericRating = Number(course.averageRating ?? 0);
 
-        return departmentMatch && searchMatch;
-      });
+      const mappedCourse: CourseCardData = {
+        courseCode,
+        courseName,
+        description: `${courseName} (${courseDepartment})`,
+        rating: Number.isFinite(numericRating) ? Number(numericRating.toFixed(1)) : 0,
+        discussions: 0,
+        professors,
+      };
 
-      if (filteredCourses.length > 0) {
+      const level = getLevelLabel(courseCode);
+
+      const departmentMatch =
+        selectedDepartment === "All" ||
+        courseDepartment.toLowerCase() === selectedDepartment.toLowerCase() ||
+        courseCode.startsWith(selectedDepartment);
+
+      const searchMatch =
+        !searchQuery ||
+        [courseCode, courseName, courseDepartment, ...professors].some((value) =>
+          value.toLowerCase().includes(searchQuery)
+        );
+
+      if (!departmentMatch || !searchMatch) {
+        return;
+      }
+
+      if (!filtered[level]) {
         filtered[level] = {
-          subtitle: data.subtitle,
-          courses: filteredCourses,
+          subtitle: levelSubtitleByLevel[level] ?? "Course Listings",
+          courses: [],
         };
       }
+
+      filtered[level].courses.push(mappedCourse);
     });
 
-    return filtered;
-  };
+    return Object.fromEntries(
+      Object.entries(filtered)
+        .sort(([first], [second]) => compareLevelOrder(first, second))
+        .map(([level, data]) => [
+          level,
+          {
+            subtitle: data.subtitle,
+            courses: data.courses.sort((a, b) => a.courseCode.localeCompare(b.courseCode)),
+          },
+        ])
+    );
+  }, [courses, searchQuery, selectedDepartment]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -163,9 +190,7 @@ export default function CoursesPageClient() {
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <BookOpen className="h-8 w-8 text-foreground" />
-              <h1 className="text-3xl font-bold text-foreground">
-                Course Directory
-              </h1>
+              <h1 className="text-3xl font-bold text-foreground">Course Directory</h1>
             </div>
 
             <div className="flex items-center gap-3">
@@ -190,16 +215,24 @@ export default function CoursesPageClient() {
           </p>
         </div>
 
-        {Object.entries(getFilteredCourses()).map(([level, data]) => (
-          <CourseLevelSection
-            key={level}
-            level={level}
-            subtitle={data.subtitle}
-            courseCount={data.courses.length}
-            courses={data.courses}
-            onCourseClick={(courseCode) => handleCourseClick(courseCode)}
-          />
-        ))}
+        {isLoading ? (
+          <p className="text-sm text-slate-500">Loading courses from database...</p>
+        ) : loadError ? (
+          <p className="text-sm text-red-600">{loadError}</p>
+        ) : Object.keys(filteredByLevel).length === 0 ? (
+          <p className="text-sm text-slate-500">No courses match your filters.</p>
+        ) : (
+          Object.entries(filteredByLevel).map(([level, data]) => (
+            <CourseLevelSection
+              key={level}
+              level={level}
+              subtitle={data.subtitle}
+              courseCount={data.courses.length}
+              courses={data.courses}
+              onCourseClick={(courseCode) => handleCourseClick(courseCode)}
+            />
+          ))
+        )}
       </main>
     </div>
   );

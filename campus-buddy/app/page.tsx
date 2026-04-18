@@ -96,6 +96,7 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({});
   const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
+  const [isTopProfessorsLoading, setIsTopProfessorsLoading] = useState(true);
 
   useEffect(() => {
     const username = localStorage.getItem("username") || "You";
@@ -131,10 +132,23 @@ export default function Home() {
 
         if (professorResponse.ok) {
           const professorData = await professorResponse.json();
-          setTopProfessors(Array.isArray(professorData) ? professorData.slice(0, 6) : []);
+          const mappedProfessors: ProfessorSummary[] = Array.isArray(professorData)
+            ? professorData
+                .map((professor) => ({
+                  professorName: String(professor.professorName ?? "").trim(),
+                  averageRating: Number(professor.averageRating ?? 0),
+                  totalReviewCount: Number(professor.totalReviewCount ?? 0),
+                }))
+                .filter((professor) => professor.professorName)
+                .slice(0, 6)
+            : [];
+
+          setTopProfessors(mappedProfessors);
         }
       } catch {
         // Keep empty state when API is unavailable.
+      } finally {
+        setIsTopProfessorsLoading(false);
       }
     };
 
@@ -667,32 +681,39 @@ export default function Home() {
               </div>
 
               <div className="space-y-3">
-                {topProfessors.map((professor) => (
-                  <div
-                    key={professor.professorName}
-                    className="cursor-pointer rounded-xl transition hover:bg-[#f9fafb]"
-                  >
-                    <div className="flex items-center gap-3 px-3 py-2.5">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#b0002a] text-sm font-bold text-white">
-                        {initialsFromName(professor.professorName)}
-                      </div>
+                {isTopProfessorsLoading ? (
+                  <p className="px-3 py-2 text-sm text-[#6b7280]">Loading top professors...</p>
+                ) : topProfessors.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-[#6b7280]">No professor ratings found yet.</p>
+                ) : (
+                  topProfessors.map((professor) => (
+                    <Link
+                      key={professor.professorName}
+                      href={`/professors/${encodeURIComponent(professor.professorName)}`}
+                      className="rounded-xl transition hover:bg-[#f9fafb]"
+                    >
+                      <div className="flex items-center gap-3 px-3 py-2.5">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#b0002a] text-sm font-bold text-white">
+                          {initialsFromName(professor.professorName)}
+                        </div>
 
-                      <div>
-                        <p className="text-sm font-semibold text-[#111827]">
-                          {professor.professorName}
-                        </p>
+                        <div>
+                          <p className="text-sm font-semibold text-[#111827]">
+                            {professor.professorName}
+                          </p>
 
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6b7280]">
-                          <span className="text-[#f4b400]">⭐</span>
-                          <span className="font-semibold text-[#111827]">
-                            {professor.averageRating}
-                          </span>
-                          <span>({professor.totalReviewCount} reviews)</span>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6b7280]">
+                            <span className="text-[#f4b400]">⭐</span>
+                            <span className="font-semibold text-[#111827]">
+                              {Number(professor.averageRating).toFixed(2)}
+                            </span>
+                            <span>({professor.totalReviewCount} reviews)</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
-                ))}
+                    </Link>
+                  ))
+                )}
               </div>
             </div>
           </div>
