@@ -1,7 +1,8 @@
 import Link from "next/link";
-
 import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
 import DiscussionCard from "../../components/DiscussionCard";
+import CreateDiscussionSection from "./CreateDiscussionSection";
 import connectMongoDB from "@/config/mongodb";
 import Course from "@/models/courseSchema";
 import Post from "@/models/postSchema";
@@ -67,7 +68,7 @@ export default async function CourseDetailPage({
   await connectMongoDB();
 
   const [course, discussionsRaw, professorsRaw] = await Promise.all([
-    Course.findOne({ code: { $regex: `^${escapedCode}$`, $options: "i" } }, "code title department averageRating").lean(),
+    Course.findOne({ code: normalizedCourseCode }, "code title department averageRating").lean(),
     Post.find(
       { courseCode: { $regex: `^${escapedCode}$`, $options: "i" } },
       "title content authorName createdAt commentsCount upvotes tags"
@@ -128,6 +129,7 @@ export default async function CourseDetailPage({
             Back to Courses
           </Link>
         </main>
+        <Footer />
       </div>
     );
   }
@@ -168,6 +170,8 @@ export default async function CourseDetailPage({
                 Current average rating: {Number(mappedCourse.averageRating ?? 0).toFixed(2)}
               </p>
             </div>
+
+            <CreateDiscussionSection courseCode={mappedCourse.code} />
 
             <div className="rounded-3xl bg-white p-8 shadow-sm">
               <h2 className="mb-6 text-2xl font-bold text-slate-900">Discussions</h2>
@@ -224,6 +228,8 @@ export default async function CourseDetailPage({
           </div>
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }

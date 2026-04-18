@@ -70,6 +70,7 @@ const splitProfessors = (value?: string) => {
 export default function CoursesPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
+
   const [selectedDepartment, setSelectedDepartment] = useState<string>("All");
   const [courses, setCourses] = useState<ApiCourse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -136,7 +137,7 @@ export default function CoursesPageClient() {
         courseCode,
         courseName,
         description: `${courseName} (${courseDepartment})`,
-        rating: Number.isFinite(numericRating) ? Number(numericRating.toFixed(1)) : 0,
+        rating: Number.isFinite(numericRating) ? Math.round(numericRating * 10) / 10 : 0,
         discussions: 0,
         professors,
       };

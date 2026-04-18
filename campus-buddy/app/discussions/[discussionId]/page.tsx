@@ -5,6 +5,7 @@ import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import { useAuth } from "../../AuthProvider";
 import { useParams } from "next/navigation";
+import Footer from "../../components/Footer";
 
 type DiscussionApiItem = {
   id: string;
@@ -60,7 +61,6 @@ export default function DiscussionDetailPage() {
   const [discussion, setDiscussion] = useState<DiscussionApiItem | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentCount, setCommentCount] = useState(0);
-
   const [commentText, setCommentText] = useState("");
 
   useEffect(() => {
@@ -156,6 +156,7 @@ export default function DiscussionDetailPage() {
         <main className="mx-auto max-w-5xl px-6 py-10">
           <h1 className="text-3xl font-bold text-slate-900">Loading discussion...</h1>
         </main>
+        <Footer />
       </div>
     );
   }
@@ -178,6 +179,7 @@ export default function DiscussionDetailPage() {
             Back to Courses
           </Link>
         </main>
+        <Footer />
       </div>
     );
   }
@@ -233,18 +235,24 @@ export default function DiscussionDetailPage() {
           </h2>
 
           <div className="space-y-4">
-            {comments.map((comment) => (
-              <div
-                key={comment.id}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold text-slate-900">{comment.author}</p>
-                  <p className="text-sm text-slate-500">{comment.timestamp}</p>
+            {comments.length > 0 ? (
+              comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-slate-900">{comment.author}</p>
+                    <p className="text-sm text-slate-500">{comment.timestamp}</p>
+                  </div>
+                  <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
                 </div>
-                <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
+              ))
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-5 text-slate-500">
+                No replies yet.
               </div>
-            ))}
+            )}
           </div>
 
           {isLoggedIn ? (
@@ -265,7 +273,7 @@ export default function DiscussionDetailPage() {
               />
               <button
                 type="submit"
-                className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26]"
+                className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
               >
                 Post Comment
               </button>
@@ -285,6 +293,8 @@ export default function DiscussionDetailPage() {
           )}
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }

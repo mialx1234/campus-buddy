@@ -7,10 +7,12 @@ import DiscussionCard from "./components/DiscussionCard";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Star, TrendingUp, PlusCircle } from "lucide-react";
-import {
-  popularCourses,
-} from "./mockData";
 import { useAuth } from "./AuthProvider";
+
+type CourseSummary = {
+  code: string;
+  title: string;
+};
 
 const formatTimeAgo = (dateValue?: string) => {
   if (!dateValue) return "Just now";
@@ -96,6 +98,7 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({});
   const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
+  const [popularCourses, setPopularCourses] = useState<CourseSummary[]>([]);
   const [isTopProfessorsLoading, setIsTopProfessorsLoading] = useState(true);
 
   useEffect(() => {
@@ -104,9 +107,10 @@ export default function Home() {
 
     const loadInitialData = async () => {
       try {
-        const [discussionResponse, professorResponse] = await Promise.all([
+        const [discussionResponse, professorResponse, courseResponse] = await Promise.all([
           fetch("/api/discussions?limit=8"),
           fetch("/api/professors"),
+          fetch("/api/courses?limit=6"),
         ]);
 
         if (discussionResponse.ok) {
@@ -144,6 +148,19 @@ export default function Home() {
             : [];
 
           setTopProfessors(mappedProfessors);
+        }
+
+        if (courseResponse.ok) {
+          const courseData = await courseResponse.json();
+          const mappedCourses: CourseSummary[] = Array.isArray(courseData)
+            ? courseData
+                .map((course) => ({
+                  code: String(course.code ?? "").trim(),
+                  title: String(course.title ?? "").trim(),
+                }))
+                .filter((course) => course.code && course.title)
+            : [];
+          setPopularCourses(mappedCourses);
         }
       } catch {
         // Keep empty state when API is unavailable.
@@ -205,11 +222,6 @@ export default function Home() {
     course: "",
     tag: "",
   });
-
-  useEffect(() => {
-    const username = localStorage.getItem("username") || "You";
-    setCurrentUsername(username);
-  }, []);
 
   const handleLogout = () => {
     logout();
@@ -651,24 +663,28 @@ export default function Home() {
               </h3>
 
               <div className="space-y-4">
-                {popularCourses.map((course) => (
-                  <Link
-                    key={course.id}
-                    href={
-                      isLoggedIn
-                        ? `/courses?search=${encodeURIComponent(course.courseCode)}`
-                        : "/login"
-                    }
-                    className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
-                  >
-                    <p className="text-lg font-semibold text-[#111827]">
-                      {course.courseName}
-                    </p>
-                    <p className="mt-1 text-sm text-[#6b7280]">
-                      {course.courseCode}
-                    </p>
-                  </Link>
-                ))}
+                {popularCourses.length === 0 ? (
+                  <p className="text-sm text-[#6b7280]">Loading popular courses...</p>
+                ) : (
+                  popularCourses.map((course) => (
+                    <Link
+                      key={course.code}
+                      href={
+                        isLoggedIn
+                          ? `/courses/${encodeURIComponent(course.code)}`
+                          : "/login"
+                      }
+                      className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
+                    >
+                      <p className="text-lg font-semibold text-[#111827]">
+                        {course.title}
+                      </p>
+                      <p className="mt-1 text-sm text-[#6b7280]">
+                        {course.code}
+                      </p>
+                    </Link>
+                  ))
+                )}
               </div>
             </div>
 

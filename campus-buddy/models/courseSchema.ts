@@ -2,10 +2,10 @@ import mongoose, { Schema, models } from "mongoose";
 
 const courseSchema = new Schema(
   {
-    code: { type: String, required: true }, // CSCI 1301
+    code: { type: String, required: true, unique: true }, // CSCI 1301
     title: { type: String, required: true },
-    professor: String,
-    department: String,
+    professor: { type: String, default: "" },
+    department: { type: String, default: "" },
 
     averageRating: { type: Number, default: 0 },
 

@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
+import Footer from "../../components/Footer";
 import ReviewCard from "../../components/ReviewCard";
 import { useParams } from "next/navigation";
 import { useAuth } from "../../AuthProvider";
+import LeaveReviewSection from "./LeaveReviewSection";
 
 type ProfessorSummary = {
   professorName: string;
@@ -162,6 +164,7 @@ export default function ProfessorPage() {
             Back to Courses
           </Link>
         </main>
+        <Footer />
       </div>
     );
   }
@@ -219,6 +222,12 @@ export default function ProfessorPage() {
           </div>
         </section>
 
+        <LeaveReviewSection
+          professorName={displayName}
+          department={summary?.department ?? ""}
+          defaultCourseCode={coursesTaught[0] ?? ""}
+        />
+
         <section className="mt-8 rounded-3xl bg-white p-8 shadow-sm">
           <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <h2 className="text-2xl font-bold text-slate-900">Student Reviews</h2>
@@ -270,12 +279,16 @@ export default function ProfessorPage() {
               ))
             ) : (
               <div className="rounded-2xl bg-slate-50 p-6 text-slate-500">
-                No reviews found for this professor yet.
+                {reviews.length === 0
+                  ? "No reviews yet for this professor."
+                  : "No reviews found for this tag."}
               </div>
             )}
           </div>
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }
