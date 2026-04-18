@@ -6,24 +6,65 @@ import Navbar from "../components/Navbar";
 import { BookOpen, Filter } from "lucide-react";
 import { CourseLevelSection } from "../components/course-level-section";
 
-type Course = {
+type ApiCourse = {
   code: string;
   title: string;
-  description?: string;
+  professor?: string;
   department?: string;
-  rating?: number;
-  discussions?: number;
-  professors?: string[];
+  averageRating?: number;
 };
 
-type DisplayCourse = {
+type CourseCardData = {
   courseCode: string;
   courseName: string;
   description: string;
   rating: number;
   discussions: number;
   professors: string[];
-  isHighlighted?: boolean;
+};
+
+const levelSubtitleByLevel: Record<string, string> = {
+  "1000 Level": "Foundational Courses",
+  "2000 Level": "Intermediate Courses",
+  "3000 Level": "Advanced Courses",
+  "4000 Level": "Upper-Level Courses",
+  "5000+ Level": "Graduate Courses",
+  Other: "Special Topics",
+};
+
+const getLevelLabel = (courseCode: string) => {
+  const match = courseCode.match(/\b(\d{4})\b/);
+  if (!match) return "Other";
+
+  const numericCode = Number(match[1]);
+  if (Number.isNaN(numericCode)) return "Other";
+
+  if (numericCode >= 5000) return "5000+ Level";
+  const thousandLevel = Math.floor(numericCode / 1000) * 1000;
+  if (thousandLevel >= 1000 && thousandLevel <= 4000) {
+    return `${thousandLevel} Level`;
+  }
+
+  return "Other";
+};
+
+const compareLevelOrder = (a: string, b: string) => {
+  const getRank = (label: string) => {
+    if (label === "Other") return 9999;
+    if (label === "5000+ Level") return 5000;
+    const parsed = Number(label.split(" ")[0]);
+    return Number.isNaN(parsed) ? 9998 : parsed;
+  };
+
+  return getRank(a) - getRank(b);
+};
+
+const splitProfessors = (value?: string) => {
+  if (!value?.trim()) return [];
+  return value
+    .split(/[,&/]|\band\b/gi)
+    .map((part) => part.trim())
+    .filter(Boolean);
 };
 
 export default function CoursesPageClient() {
@@ -31,33 +72,30 @@ export default function CoursesPageClient() {
   const searchParams = useSearchParams();
 
   const [selectedDepartment, setSelectedDepartment] = useState<string>("All");
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [courses, setCourses] = useState<ApiCourse[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const searchQuery = searchParams.get("search")?.trim().toLowerCase() ?? "";
 
   useEffect(() => {
     const loadCourses = async () => {
-      setLoading(true);
+      setIsLoading(true);
+      setLoadError(null);
 
       try {
-        const response = await fetch("/api/courses", {
-          cache: "no-store",
-        });
-
+        const response = await fetch("/api/courses?limit=1000");
         if (!response.ok) {
-          setCourses([]);
-          setLoading(false);
-          return;
+          throw new Error("Failed to fetch courses");
         }
 
         const data = await response.json();
-        setCourses(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error("Failed to fetch courses:", error);
+        setCourses(Array.isArray(data) ? (data as ApiCourse[]) : []);
+      } catch {
         setCourses([]);
+        setLoadError("Could not load courses right now.");
       } finally {
-        setLoading(false);
+        setIsLoading(false);
       }
     };
 
@@ -69,110 +107,79 @@ export default function CoursesPageClient() {
     router.push(`/courses/${encodedCourseCode}`);
   };
 
-  const departments = useMemo(() => {
-    return [
+  const departments = useMemo(
+    () => [
       "All",
       ...new Set(
-        courses.map((course) => course.code.split(" ")[0]).filter(Boolean)
+        courses
+          .map((course) => course.department?.trim() || course.code.split(" ")[0])
+          .filter(Boolean)
       ),
-    ];
-  }, [courses]);
+    ],
+    [courses]
+  );
 
-  const groupedCourses = useMemo(() => {
-    const grouped: Record<string, { subtitle: string; courses: DisplayCourse[] }> =
-      {};
+  const filteredByLevel = useMemo(() => {
+    const filtered: Record<string, { subtitle: string; courses: CourseCardData[] }> = {};
 
-    const getLevelLabel = (courseCode: string) => {
-      const match = courseCode.match(/\b(\d{4})\b/);
-      if (!match) return "Other";
-
-      const firstDigit = match[1][0];
-
-      if (firstDigit === "1") return "1000 Level";
-      if (firstDigit === "2") return "2000 Level";
-      if (firstDigit === "3") return "3000 Level";
-      if (firstDigit === "4") return "4000 Level";
-      return "Other";
-    };
-
-    const getSubtitle = (level: string) => {
-      switch (level) {
-        case "1000 Level":
-          return "Foundational Courses";
-        case "2000 Level":
-          return "Intermediate Courses";
-        case "3000 Level":
-          return "Advanced Courses";
-        case "4000 Level":
-          return "Upper-Level Courses";
-        default:
-          return "Other Courses";
+    courses.forEach((course) => {
+      const courseCode = String(course.code ?? "").trim();
+      const courseName = String(course.title ?? "").trim();
+      if (!courseCode || !courseName) {
+        return;
       }
-    };
 
-    const filteredCourses = courses.filter((course) => {
+      const courseDepartment = course.department?.trim() || courseCode.split(" ")[0];
+      const professors = splitProfessors(course.professor);
+      const numericRating = Number(course.averageRating ?? 0);
+
+      const mappedCourse: CourseCardData = {
+        courseCode,
+        courseName,
+        description: `${courseName} (${courseDepartment})`,
+        rating: Number.isFinite(numericRating) ? Number(numericRating.toFixed(1)) : 0,
+        discussions: 0,
+        professors,
+      };
+
+      const level = getLevelLabel(courseCode);
+
       const departmentMatch =
-        selectedDepartment === "All" || course.code.startsWith(selectedDepartment);
-
-      const searchableValues = [
-        course.code,
-        course.title,
-        course.description ?? "",
-        ...(course.professors ?? []),
-      ];
+        selectedDepartment === "All" ||
+        courseDepartment.toLowerCase() === selectedDepartment.toLowerCase() ||
+        courseCode.startsWith(selectedDepartment);
 
       const searchMatch =
         !searchQuery ||
-        searchableValues.some((value) =>
+        [courseCode, courseName, courseDepartment, ...professors].some((value) =>
           value.toLowerCase().includes(searchQuery)
         );
 
-      return departmentMatch && searchMatch;
-    });
+      if (!departmentMatch || !searchMatch) {
+        return;
+      }
 
-    filteredCourses.forEach((course) => {
-      const level = getLevelLabel(course.code);
-
-      if (!grouped[level]) {
-        grouped[level] = {
-          subtitle: getSubtitle(level),
+      if (!filtered[level]) {
+        filtered[level] = {
+          subtitle: levelSubtitleByLevel[level] ?? "Course Listings",
           courses: [],
         };
       }
 
-      grouped[level].courses.push({
-        courseCode: course.code,
-        courseName: course.title,
-        description: course.description || "No course description available yet.",
-        rating: course.rating ?? 0,
-        discussions: course.discussions ?? 0,
-        professors:
-          course.professors && course.professors.length > 0
-            ? course.professors
-            : ["Instructor varies"],
-      });
+      filtered[level].courses.push(mappedCourse);
     });
 
-    const orderedLevels = [
-      "1000 Level",
-      "2000 Level",
-      "3000 Level",
-      "4000 Level",
-      "Other",
-    ];
-
-    const orderedGrouped: Record<
-      string,
-      { subtitle: string; courses: DisplayCourse[] }
-    > = {};
-
-    orderedLevels.forEach((level) => {
-      if (grouped[level] && grouped[level].courses.length > 0) {
-        orderedGrouped[level] = grouped[level];
-      }
-    });
-
-    return orderedGrouped;
+    return Object.fromEntries(
+      Object.entries(filtered)
+        .sort(([first], [second]) => compareLevelOrder(first, second))
+        .map(([level, data]) => [
+          level,
+          {
+            subtitle: data.subtitle,
+            courses: data.courses.sort((a, b) => a.courseCode.localeCompare(b.courseCode)),
+          },
+        ])
+    );
   }, [courses, searchQuery, selectedDepartment]);
 
   return (
@@ -184,9 +191,7 @@ export default function CoursesPageClient() {
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <BookOpen className="h-8 w-8 text-foreground" />
-              <h1 className="text-3xl font-bold text-foreground">
-                Course Directory
-              </h1>
+              <h1 className="text-3xl font-bold text-foreground">Course Directory</h1>
             </div>
 
             <div className="flex items-center gap-3">
@@ -211,12 +216,14 @@ export default function CoursesPageClient() {
           </p>
         </div>
 
-        {loading ? (
-          <div className="rounded-2xl bg-white p-8 text-center text-slate-500 shadow-sm">
-            Loading courses...
-          </div>
-        ) : Object.keys(groupedCourses).length > 0 ? (
-          Object.entries(groupedCourses).map(([level, data]) => (
+        {isLoading ? (
+          <p className="text-sm text-slate-500">Loading courses from database...</p>
+        ) : loadError ? (
+          <p className="text-sm text-red-600">{loadError}</p>
+        ) : Object.keys(filteredByLevel).length === 0 ? (
+          <p className="text-sm text-slate-500">No courses match your filters.</p>
+        ) : (
+          Object.entries(filteredByLevel).map(([level, data]) => (
             <CourseLevelSection
               key={level}
               level={level}
@@ -226,10 +233,6 @@ export default function CoursesPageClient() {
               onCourseClick={(courseCode) => handleCourseClick(courseCode)}
             />
           ))
-        ) : (
-          <div className="rounded-2xl bg-white p-8 text-center text-slate-500 shadow-sm">
-            No courses found.
-          </div>
         )}
       </main>
     </div>

@@ -1,54 +1,59 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import DiscussionCard from "../../components/DiscussionCard";
 import CreateDiscussionSection from "./CreateDiscussionSection";
+import connectMongoDB from "@/config/mongodb";
+import Course from "@/models/courseSchema";
+import Post from "@/models/postSchema";
+import ProfessorReview from "@/models/professorReviewSchema";
 
-type Course = {
+type CourseDocument = {
+  _id: string;
   code: string;
   title: string;
-  description?: string;
   department?: string;
-  rating?: number;
-  discussions?: number;
-  professors?: string[];
+  averageRating?: number;
 };
 
-type Discussion = {
-  id: string;
+type DiscussionDocument = {
+  _id: string;
   title: string;
-  content?: string;
-  description?: string;
-  author: string;
-  timeDate?: string;
+  content: string;
+  authorName: string;
   createdAt?: string;
-  votes?: number;
-  likes?: number;
-  tags: string[];
-  relatedCourse: string;
-  comments?: number;
+  commentsCount?: number;
+  upvotes?: number;
+  tags?: string[];
 };
 
 type ProfessorSummary = {
   professorName: string;
-  department?: string;
-  averageRating?: number;
-  totalReviewCount?: number;
-  coursesTaught?: string[];
+  averageRating: number;
+  totalReviewCount: number;
 };
 
-async function getBaseUrl() {
-  const headerStore = await headers();
-  const host = headerStore.get("host");
-  const protocol = headerStore.get("x-forwarded-proto") ?? "http";
+const normalizeCode = (value: string) => value.toUpperCase().replace(/[-\s]+/g, " ").trim();
 
-  if (!host) {
-    return "http://localhost:3000";
-  }
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  return `${protocol}://${host}`;
-}
+const formatTimeAgo = (dateValue?: string) => {
+  if (!dateValue) return "Just now";
+  const timestamp = new Date(dateValue).getTime();
+  if (Number.isNaN(timestamp)) return "Just now";
+
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return "Just now";
+
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
 
 export default async function CourseDetailPage({
   params,
@@ -57,29 +62,66 @@ export default async function CourseDetailPage({
 }) {
   const { courseCode } = await params;
   const decodedCourseCode = decodeURIComponent(courseCode);
-  const baseUrl = await getBaseUrl();
+  const normalizedCourseCode = normalizeCode(decodedCourseCode);
+  const escapedCode = escapeRegex(normalizedCourseCode);
 
-  const [courseResponse, discussionsResponse] = await Promise.all([
-    fetch(`${baseUrl}/api/courses?code=${encodeURIComponent(decodedCourseCode)}`, {
-      cache: "no-store",
-    }),
-    fetch(
-      `${baseUrl}/api/discussions?courseCode=${encodeURIComponent(decodedCourseCode)}`,
+  await connectMongoDB();
+
+  const [course, discussionsRaw, professorsRaw] = await Promise.all([
+    Course.findOne({ code: { $regex: `^${escapedCode}$`, $options: "i" } }, "code title department averageRating").lean(),
+    Post.find(
+      { courseCode: { $regex: `^${escapedCode}$`, $options: "i" } },
+      "title content authorName createdAt commentsCount upvotes tags"
+    )
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean(),
+    ProfessorReview.aggregate<ProfessorSummary>([
       {
-        cache: "no-store",
-      }
-    ),
+        $match: {
+          courseCode: { $regex: `^${escapedCode}$`, $options: "i" },
+        },
+      },
+      {
+        $group: {
+          _id: "$professorName",
+          averageRating: { $avg: "$rating" },
+          totalReviewCount: { $sum: 1 },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          professorName: "$_id",
+          averageRating: { $round: ["$averageRating", 2] },
+          totalReviewCount: 1,
+        },
+      },
+      { $sort: { averageRating: -1, totalReviewCount: -1 } },
+    ]),
   ]);
 
-  if (!courseResponse.ok) {
+  const mappedCourse = course as CourseDocument | null;
+  const discussions = (discussionsRaw as DiscussionDocument[]).map((discussion) => ({
+    id: String(discussion._id),
+    title: discussion.title,
+    description: discussion.content,
+    author: discussion.authorName,
+    timeAgo: formatTimeAgo(discussion.createdAt),
+    commentCount: discussion.commentsCount ?? 0,
+    votes: discussion.upvotes ?? 0,
+    tags: Array.isArray(discussion.tags) ? discussion.tags : [],
+  }));
+
+  const professors = professorsRaw as ProfessorSummary[];
+
+  if (!mappedCourse) {
     return (
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
           <h1 className="text-3xl font-bold text-slate-900">Course not found</h1>
-          <p className="mt-3 text-slate-600">
-            We couldn&apos;t find a page for this course yet.
-          </p>
+          <p className="mt-3 text-slate-600">We couldn&apos;t find a page for this course.</p>
           <Link
             href="/courses"
             className="mt-6 inline-block rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white"
@@ -91,38 +133,6 @@ export default async function CourseDetailPage({
       </div>
     );
   }
-
-  const course: Course = await courseResponse.json();
-  const discussions: Discussion[] = discussionsResponse.ok
-    ? await discussionsResponse.json()
-    : [];
-
-  const professorSummaries: ProfessorSummary[] = await Promise.all(
-    (course.professors ?? []).map(async (professorName) => {
-      try {
-        const response = await fetch(
-          `${baseUrl}/api/professors/${encodeURIComponent(professorName)}`,
-          { cache: "no-store" }
-        );
-
-        if (!response.ok) {
-          return {
-            professorName,
-            averageRating: 0,
-            totalReviewCount: 0,
-          };
-        }
-
-        return await response.json();
-      } catch {
-        return {
-          professorName,
-          averageRating: 0,
-          totalReviewCount: 0,
-        };
-      }
-    })
-  );
 
   return (
     <div className="min-h-screen bg-[#f8fafc]">
@@ -138,59 +148,55 @@ export default async function CourseDetailPage({
 
         <section className="rounded-3xl bg-white p-8 shadow-sm">
           <p className="text-sm font-semibold uppercase tracking-wide text-[#BA0C2F]">
-            {course.code}
+            {mappedCourse.code}
           </p>
-          <h1 className="mt-2 text-4xl font-bold text-slate-900">
-            {course.title}
-          </h1>
+          <h1 className="mt-2 text-4xl font-bold text-slate-900">{mappedCourse.title}</h1>
           <p className="mt-4 text-lg text-slate-600">
-            {course.description || "No course description available yet."}
+            {mappedCourse.department
+              ? `${mappedCourse.department} course`
+              : "Course details are loaded from the database."}
           </p>
         </section>
 
         <section className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[2fr_1fr]">
           <div className="space-y-8">
             <div className="rounded-3xl bg-white p-8 shadow-sm">
-              <h2 className="text-2xl font-bold text-slate-900">
-                Course Overview
-              </h2>
+              <h2 className="text-2xl font-bold text-slate-900">Course Overview</h2>
               <p className="mt-4 leading-8 text-slate-700">
-                {course.description || "No course overview available yet."}
+                {mappedCourse.code} ({mappedCourse.title}) is available in CampusBuddy with live
+                discussions and professor reviews from MongoDB.
+              </p>
+              <p className="mt-3 text-sm text-slate-500">
+                Current average rating: {Number(mappedCourse.averageRating ?? 0).toFixed(2)}
               </p>
             </div>
 
-            <CreateDiscussionSection courseCode={course.code} />
+            <CreateDiscussionSection courseCode={mappedCourse.code} />
 
             <div className="rounded-3xl bg-white p-8 shadow-sm">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900">
-                Discussions
-              </h2>
+              <h2 className="mb-6 text-2xl font-bold text-slate-900">Discussions</h2>
 
-              {discussions.length > 0 ? (
+              {discussions.length === 0 ? (
+                <p className="text-sm text-slate-600">No discussions have been posted for this course yet.</p>
+              ) : (
                 <div className="space-y-5">
                   {discussions.map((discussion) => (
                     <Link
                       key={discussion.id}
-                      href={`/discussions/${discussion.id}`}
+                      href={`/discussions/${encodeURIComponent(discussion.id)}`}
                       className="block"
                     >
                       <DiscussionCard
                         title={discussion.title}
-                        description={
-                          discussion.description || discussion.content || ""
-                        }
+                        description={discussion.description}
                         author={discussion.author}
-                        timeAgo={discussion.timeDate || discussion.createdAt || "Recently"}
-                        commentCount={discussion.comments ?? 0}
-                        votes={discussion.votes ?? discussion.likes ?? 0}
-                        tags={discussion.tags ?? []}
+                        timeAgo={discussion.timeAgo}
+                        commentCount={discussion.commentCount}
+                        votes={discussion.votes}
+                        tags={discussion.tags}
                       />
                     </Link>
                   ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-slate-50 p-6 text-slate-500">
-                  No discussions for this course yet.
                 </div>
               )}
             </div>
@@ -198,33 +204,24 @@ export default async function CourseDetailPage({
 
           <div>
             <div className="rounded-3xl bg-white p-8 shadow-sm">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900">
-                Professor Rate
-              </h2>
+              <h2 className="mb-6 text-2xl font-bold text-slate-900">Professor Rate</h2>
 
-              {professorSummaries.length > 0 ? (
+              {professors.length === 0 ? (
+                <p className="text-sm text-slate-600">No professor reviews found for this course yet.</p>
+              ) : (
                 <div className="space-y-4">
-                  {professorSummaries.map((professor) => (
+                  {professors.map((professor) => (
                     <Link
                       key={professor.professorName}
-                      href={`/professors/${encodeURIComponent(
-                        professor.professorName
-                      )}`}
+                      href={`/professors/${encodeURIComponent(professor.professorName)}`}
                       className="block rounded-2xl border border-slate-200 p-4 transition hover:border-[#BA0C2F] hover:bg-slate-50"
                     >
-                      <p className="font-semibold text-slate-900">
-                        {professor.professorName}
-                      </p>
+                      <p className="font-semibold text-slate-900">{professor.professorName}</p>
                       <p className="mt-1 text-sm text-slate-600">
-                        ⭐ {(professor.averageRating ?? 0).toFixed(1)} ·{" "}
-                        {professor.totalReviewCount ?? 0} reviews
+                        ⭐ {professor.averageRating.toFixed(2)} · {professor.totalReviewCount} reviews
                       </p>
                     </Link>
                   ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-slate-50 p-6 text-slate-500">
-                  No professor data available yet.
                 </div>
               )}
             </div>

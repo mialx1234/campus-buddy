@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import connectMongoDB from "../../../config/mongodb";
 import Course from "../../../models/courseSchema";
-import { popularCourses } from "../../mockData";
 
 const normalizeCode = (value: string) =>
   value.toUpperCase().replace(/[-\s]+/g, " ").trim();
@@ -10,6 +9,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code")?.trim();
   const search = url.searchParams.get("search")?.trim();
+  const limitParam = Number(url.searchParams.get("limit") ?? "100");
+  const limit = Number.isNaN(limitParam) ? 100 : Math.max(1, Math.min(limitParam, 5000));
 
   if (code) {
     const normalizedCode = normalizeCode(code);
@@ -23,59 +24,47 @@ export async function GET(request: Request) {
           title: course.title,
           description: course.description,
           department: course.department,
-          rating: course.rating,
-          discussions: course.discussions,
-          professors: course.professors ?? [],
+          averageRating: course.averageRating,
         });
       }
+
+      return NextResponse.json({ message: "Course not found." }, { status: 404 });
     } catch {
-      // fallback to mock data below
+      return NextResponse.json({ message: "Failed to fetch course." }, { status: 500 });
     }
-
-    const fallback = popularCourses.find(
-      (course) => course.courseCode === normalizedCode
-    );
-    if (fallback) {
-      return NextResponse.json({
-        code: fallback.courseCode,
-        title: fallback.courseName,
-      });
-    }
-
-    return NextResponse.json({ message: "Course not found." }, { status: 404 });
   }
 
   try {
     await connectMongoDB();
-    const query = search
-      ? { code: { $regex: normalizeCode(search), $options: "i" } }
+    const normalizedSearch = search ? normalizeCode(search) : "";
+    const query = normalizedSearch
+      ? {
+          $or: [
+            { code: { $regex: normalizedSearch, $options: "i" } },
+            { title: { $regex: search, $options: "i" } },
+            { department: { $regex: search, $options: "i" } },
+            { professor: { $regex: search, $options: "i" } },
+          ],
+        }
       : {};
 
-    const courses = await Course.find(query).lean().limit(100);
+    const courses = await Course.find(query, "code title professor department averageRating")
+      .sort({ code: 1 })
+      .lean()
+      .limit(limit);
 
     const results = courses.map((course) => ({
       code: course.code,
       title: course.title,
-      description: course.description,
+      professor: course.professor,
       department: course.department,
-      rating: course.rating,
-      discussions: course.discussions,
-      professors: course.professors ?? [],
+      averageRating: course.averageRating,
     }));
 
-    if (results.length > 0) {
-      return NextResponse.json(results);
-    }
+    return NextResponse.json(results);
   } catch {
-    // ignore and fallback to mock data
+    return NextResponse.json({ message: "Failed to fetch courses." }, { status: 500 });
   }
-
-  const fallback = popularCourses.map((course) => ({
-    code: course.courseCode,
-    title: course.courseName,
-  }));
-
-  return NextResponse.json(fallback);
 }
 
 export async function POST(request: Request) {
@@ -86,15 +75,8 @@ export async function POST(request: Request) {
     const title = body.title?.trim();
     const description = body.description?.trim() || "";
     const department = body.department?.trim() || "";
-    const rating = typeof body.rating === "number" ? body.rating : 0;
-    const discussions = typeof body.discussions === "number" ? body.discussions : 0;
-
-    const professors = Array.isArray(body.professors)
-      ? body.professors
-          .filter((professor: unknown): professor is string => typeof professor === "string")
-          .map((professor) => professor.trim())
-          .filter(Boolean)
-      : [];
+    const professor = body.professor?.trim() || "";
+    const averageRating = typeof body.averageRating === "number" ? body.averageRating : 0;
 
     if (!code || !title) {
       return NextResponse.json(
@@ -120,20 +102,17 @@ export async function POST(request: Request) {
       title,
       description,
       department,
-      rating,
-      discussions,
-      professors,
+      professor,
+      averageRating,
     });
 
     return NextResponse.json(
       {
         code: newCourse.code,
         title: newCourse.title,
-        description: newCourse.description,
         department: newCourse.department,
-        rating: newCourse.rating,
-        discussions: newCourse.discussions,
-        professors: newCourse.professors ?? [],
+        professor: newCourse.professor,
+        averageRating: newCourse.averageRating,
       },
       { status: 201 }
     );
@@ -177,19 +156,12 @@ export async function PATCH(request: Request) {
       updates.department = body.department.trim();
     }
 
-    if (typeof body.rating === "number") {
-      updates.rating = body.rating;
+    if (typeof body.professor === "string") {
+      updates.professor = body.professor.trim();
     }
 
-    if (typeof body.discussions === "number") {
-      updates.discussions = body.discussions;
-    }
-
-    if (Array.isArray(body.professors)) {
-      updates.professors = body.professors
-        .filter((professor: unknown): professor is string => typeof professor === "string")
-        .map((professor) => professor.trim())
-        .filter(Boolean);
+    if (typeof body.averageRating === "number") {
+      updates.averageRating = body.averageRating;
     }
 
     await connectMongoDB();
@@ -210,11 +182,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({
       code: updatedCourse.code,
       title: updatedCourse.title,
-      description: updatedCourse.description,
       department: updatedCourse.department,
-      rating: updatedCourse.rating,
-      discussions: updatedCourse.discussions,
-      professors: updatedCourse.professors ?? [],
+      professor: updatedCourse.professor,
+      averageRating: updatedCourse.averageRating,
     });
   } catch (error: any) {
     console.error("Failed to update course:", error);
