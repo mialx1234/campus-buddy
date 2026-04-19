@@ -2,43 +2,36 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="mt-20 border-t border-gray-200 bg-[#f8f8f8]">
-      <div className="mx-auto max-w-7xl px-10 py-12">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
+    <footer className="mt-16 border-t border-white/10 bg-[#111111]">
+      <div className="mx-auto max-w-6xl px-6 py-8 sm:px-8">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-4">
           <div>
-            <h3 className="mb-4 text-lg font-bold text-[#0f172a]">
-              CampusBuddy
-            </h3>
-            <p className="max-w-xs text-sm leading-6 text-[#475569]">
-              Community-driven learning platform for University of Georgia
-              students.
+            <h3 className="mb-2 text-base font-bold text-white">CampusBuddy</h3>
+            <p className="max-w-xs text-sm leading-6 text-white/70">
+              Community-driven learning platform for University of Georgia students.
             </p>
           </div>
 
           <div>
-            <h4 className="mb-4 text-lg font-bold text-[#0f172a]">
-              Resources
-            </h4>
-            <div className="space-y-2 text-sm text-[#475569]">
-              <Link href="/courses" className="block hover:text-[#ba1a30]">
+            <h4 className="mb-2 text-base font-bold text-white">Resources</h4>
+            <div className="space-y-1.5 text-sm text-white/70">
+              <Link href="/courses" className="block transition hover:text-[#BA0C2F]">
                 Course Directory
               </Link>
-              <Link href="/mini-courses" className="block hover:text-[#ba1a30]">
+              <Link href="/mini-courses" className="block transition hover:text-[#BA0C2F]">
                 Mini-Courses
               </Link>
             </div>
           </div>
 
           <div>
-            <h4 className="mb-4 text-lg font-bold text-[#0f172a]">
-              Community
-            </h4>
-            <div className="space-y-2 text-sm text-[#475569]">
+            <h4 className="mb-2 text-base font-bold text-white">Community</h4>
+            <div className="space-y-1.5 text-sm text-white/70">
               <a
                 href="https://www.uga.edu/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block hover:text-[#ba1a30]"
+                className="block transition hover:text-[#BA0C2F]"
               >
                 UGA
               </a>
@@ -46,34 +39,32 @@ export default function Footer() {
                 href="https://computing.uga.edu/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block hover:text-[#ba1a30]"
+                className="block transition hover:text-[#BA0C2F]"
               >
-                UGA School of Computing
+                School of Computing
               </a>
               <a
                 href="https://franklin.uga.edu/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block hover:text-[#ba1a30]"
+                className="block transition hover:text-[#BA0C2F]"
               >
-                UGA Franklin
+                Franklin
               </a>
             </div>
           </div>
 
           <div>
-            <h4 className="mb-4 text-lg font-bold text-[#0f172a]">
-              Connect
-            </h4>
-            <div className="space-y-2 text-sm text-[#475569]">
-              <Link href="/about" className="block hover:text-[#ba1a30]">
+            <h4 className="mb-2 text-base font-bold text-white">Connect</h4>
+            <div className="space-y-1.5 text-sm text-white/70">
+              <Link href="/about" className="block transition hover:text-[#BA0C2F]">
                 About
               </Link>
             </div>
           </div>
         </div>
 
-        <div className="mt-10 border-t border-gray-200 pt-8 text-center text-sm text-[#475569]">
+        <div className="mt-6 border-t border-white/10 pt-5 text-center text-sm text-white/60">
           © 2026 CampusBuddy. Built by students, for students.
         </div>
       </div>

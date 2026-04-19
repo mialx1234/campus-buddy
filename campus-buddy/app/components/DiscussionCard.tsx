@@ -12,7 +12,6 @@ interface DiscussionCardProps {
   votes: number;
   tags: string[];
   onClick?: () => void;
-
 }
 
 const DiscussionCard = ({
@@ -23,12 +22,12 @@ const DiscussionCard = ({
   commentCount,
   votes,
   tags,
-  onClick
+  onClick,
 }: DiscussionCardProps) => {
   return (
     <div
       onClick={onClick}
-      className="cursor-pointer rounded-[2rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:shadow-md"
+      className="cursor-pointer rounded-[2rem] border border-gray-200 border-l-[6px] border-l-[#BA0C2F] bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
     >
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -47,7 +46,7 @@ const DiscussionCard = ({
         </div>
 
         <div className="flex items-center gap-1 text-sm font-semibold text-[#6b7280]">
-          <ArrowUp className="h-4 w-4 text-[#c10022]" />
+          <ArrowUp className="h-4 w-4 text-[#BA0C2F]" />
           <span>{votes}</span>
         </div>
       </div>
@@ -60,15 +59,15 @@ const DiscussionCard = ({
         {tags.map((tag) => (
           <span
             key={tag}
-            className="rounded-full bg-[#fdf2f4] px-3 py-1 text-xs font-semibold text-[#c10022]"
+            className="rounded-full bg-[#fdf2f4] px-3 py-1 text-xs font-semibold text-[#BA0C2F]"
           >
             {tag}
           </span>
         ))}
-      </div>   
+      </div>
 
       <div className="mt-5 flex items-center gap-2 text-sm text-[#6b7280]">
-        <MessageCircle className="h-4 w-4" />
+        <MessageCircle className="h-4 w-4 text-[#BA0C2F]" />
         <span>{commentCount} comments</span>
       </div>
     </div>

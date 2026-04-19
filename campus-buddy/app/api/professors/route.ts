@@ -23,6 +23,30 @@ const splitProfessorNames = (value?: string) => {
     .filter(Boolean);
 };
 
+const normalizeProfessorNames = (
+  professor?: string,
+  professors?: string[] | string
+) => {
+  const names = new Set<string>();
+
+  for (const name of splitProfessorNames(professor)) {
+    if (name) names.add(name);
+  }
+
+  if (Array.isArray(professors)) {
+    for (const item of professors) {
+      const trimmed = String(item ?? "").trim();
+      if (trimmed) names.add(trimmed);
+    }
+  } else if (typeof professors === "string") {
+    for (const name of splitProfessorNames(professors)) {
+      if (name) names.add(name);
+    }
+  }
+
+  return Array.from(names);
+};
+
 export async function GET(request: Request) {
   try {
     await connectMongoDB();
@@ -84,7 +108,11 @@ export async function GET(request: Request) {
       });
     }
 
-    const courses = await Course.find({}, "code department professor averageRating").lean();
+    const courses = await Course.find(
+      {},
+      "code department professor professors averageRating"
+    ).lean();
+
     const normalizedSearch = search?.toLowerCase() ?? "";
     const normalizedDepartment = department?.toLowerCase() ?? "";
 
@@ -92,11 +120,12 @@ export async function GET(request: Request) {
       code?: string;
       department?: string;
       professor?: string;
+      professors?: string[] | string;
       averageRating?: number;
     }>) {
       const courseCode = course.code?.trim();
       const departmentValue = course.department?.trim();
-      const professorNames = splitProfessorNames(course.professor);
+      const professorNames = normalizeProfessorNames(course.professor, course.professors);
 
       if (normalizedDepartment && departmentValue?.toLowerCase() !== normalizedDepartment) {
         continue;
@@ -123,7 +152,7 @@ export async function GET(request: Request) {
         professorMap.set(key, {
           professorName,
           department: departmentValue,
-          averageRating: Number(course.averageRating ?? 0),
+          averageRating: 0,
           totalReviewCount: 0,
           coursesTaught: courseCode ? [courseCode] : [],
         });
@@ -134,6 +163,7 @@ export async function GET(request: Request) {
       .map((summary) => ({
         ...summary,
         averageRating: Number(summary.averageRating.toFixed(2)),
+        coursesTaught: [...summary.coursesTaught].sort((a, b) => a.localeCompare(b)),
       }))
       .sort(
         (a, b) =>
@@ -145,6 +175,9 @@ export async function GET(request: Request) {
     return NextResponse.json(summaries);
   } catch (error) {
     console.error("Failed to fetch professor summaries:", error);
-    return NextResponse.json({ message: "Failed to fetch professor summaries." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to fetch professor summaries." },
+      { status: 500 }
+    );
   }
 }
