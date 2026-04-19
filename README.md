@@ -21,10 +21,11 @@ Our team collaboratively designed, developed, and deployed this full-stack web a
 
 ## Project Features (Example)
 
-- Authentication & Authorization** (login/sign-up, protected routes)  
-- Middleware or Route Protection** for authenticated users  
-- CRUD operations** using a database or API  
-- Responsive UI** & dynamic navigation bar  
+- Authentication & Profile Management** (sign-up, login, and profile updates with followed courses)  
+- Course Discussions & Comments** (create, edit, delete, and browse class-specific discussion threads)  
+- Professor Reviews & Ratings** (submit reviews, rating scores, tag feedback, and view top-rated professors)  
+- Mini-Courses & Topic Discovery** (student-created topics plus YouTube-powered tutorial search)  
+- Responsive UI & Navigation** (mobile-friendly pages, route-based navigation, and reusable components)  
 
 ---
 
