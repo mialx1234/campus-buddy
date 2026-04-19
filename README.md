@@ -65,7 +65,7 @@ npm run dev
 The project should now be running at:
     http://localhost:3000
 
-## API Endpoints (Examples – update as you build)
+## API Endpoints
 
 | Method      | Endpoint             | Description            |
 | ----------- | -------------------- | ---------------------- |
@@ -93,7 +93,7 @@ The project should now be running at:
 | GET         | /api/professors/[name]/reviews | List reviews for one professor |
 | GET         | /api/youtube         | Fetch mini-course videos (YouTube API with fallback data) |
 
-## Database Models (example)
+## Database Models
 User
 | Field    | Type   | Description     |
 | -------- | ------ | --------------- |
@@ -187,7 +187,7 @@ Tutorial
 | tags     | [String] | Tutorial tags |
 | rating   | Number | Tutorial rating |
 
-## Client Routes (example)
+## Client Routes
 | Route         | Description       |
 | ------------- | ----------------- |
 | `/`           | Main dashboard with recent discussions and top-rated professors |
