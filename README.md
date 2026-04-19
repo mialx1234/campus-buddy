@@ -190,16 +190,24 @@ Tutorial
 ## Client Routes (example)
 | Route         | Description       |
 | ------------- | ----------------- |
-| `/`           | Homepage          |
-| `/about`      | About page        |
-| `/courses`    | Browse courses    |
-| `/courses/[courseCode]` | Course detail + discussions |
-| `/discussions/[discussionId]` | Discussion detail page |
-| `/login`      | User login        |
-| `/mini-courses` | Mini-course discovery |
-| `/professors/[professorName]` | Professor profile + reviews |
-| `/profile`    | User profile      |
-| `/signup`     | User registration |
+| `/`           | Main dashboard with recent discussions and top-rated professors |
+| `/about`      | Team/project overview page |
+| `/courses`    | Course catalog with search and filtering |
+| `/courses/[courseCode]` | Individual course page with discussions and professor summaries |
+| `/discussions/[discussionId]` | Single discussion thread with comments |
+| `/login`      | Sign-in page |
+| `/mini-courses` | Student mini-courses and YouTube-powered tutorial discovery |
+| `/professors/[professorName]` | Professor detail page with reviews, ratings, and tags |
+| `/profile`    | User profile and saved activity |
+| `/signup`     | New account registration page |
+
+Bonus Examples:
+| Bonus Feature | Status in Campus Buddy | Evidence |
+| ------------- | ---------------------- | -------- |
+| Topic tags (Web Development, Cybersecurity, AI/ML, etc.) | Implemented | Tags are supported in discussions, professor reviews, and mini-course filtering. |
+| Top-Rated Professors leaderboard | Implemented | Homepage shows Top-Rated Professors using `/api/professors` sorted by average rating and review count. |
+| Ratings / feedback | Implemented | Course and professor ratings are stored and displayed; professor review flow includes rating + feedback text. |
+| Textbook exchange | Partial (model support) | `Resource` schema includes `type: textbook` with optional `price` and `condition` fields for marketplace-style listings. |
 
 ## Future Improvements
 - what would you like to do next?
