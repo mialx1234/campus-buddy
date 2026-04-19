@@ -69,31 +69,137 @@ The project should now be running at:
 
 | Method      | Endpoint             | Description            |
 | ----------- | -------------------- | ---------------------- |
-| GET         | /api/items           | Fetch all items        |
-| POST        | /api/items           | Create a new item      |
-| GET         | /api/items/[id]      | Get item by ID         |
-| PUT         | /api/items/[id]      | Update item by ID      |
-| DELETE      | /api/items/[id]      | Delete item by ID 
-| ...         | ...                  | ... 
-| ...         | ...                  | ...                    |
+| POST        | /api/auth/login      | Authenticate user and return profile |
+| POST        | /api/auth/signup     | Create a new user account |
+| PUT         | /api/auth/update     | Update user profile, courses, and password |
+| GET         | /api/courses         | List courses (supports code/search/limit query) |
+| POST        | /api/courses         | Create a course |
+| PATCH       | /api/courses         | Update a course by course code |
+| GET         | /api/courses/[id]    | Course detail route (currently returns not implemented) |
+| GET         | /api/discussions     | List discussions (supports courseCode/tag/search/limit query) |
+| POST        | /api/discussions     | Create a discussion post |
+| GET         | /api/discussions/[id] | Get one discussion |
+| PATCH       | /api/discussions/[id] | Update one discussion |
+| DELETE      | /api/discussions/[id] | Delete one discussion and its comments |
+| GET         | /api/discussions/[id]/comments | List comments for a discussion |
+| POST        | /api/discussions/[id]/comments | Create a comment for a discussion |
+| DELETE      | /api/discussions/[id]/comments/[commentId] | Delete a specific comment |
+| GET         | /api/minicourses     | List mini-course subjects |
+| POST        | /api/minicourses     | Create mini-course subject |
+| GET         | /api/professor-reviews | List professor reviews (supports filters/search) |
+| POST        | /api/professor-reviews | Create a professor review |
+| GET         | /api/professors      | List professor summaries |
+| GET         | /api/professors/[name] | Get professor profile summary |
+| GET         | /api/professors/[name]/reviews | List reviews for one professor |
+| GET         | /api/youtube         | Fetch mini-course videos (YouTube API with fallback data) |
 
 ## Database Models (example)
 User
 | Field    | Type   | Description     |
 | -------- | ------ | --------------- |
-| name     | String | Full name       |
+| username | String | Unique username |
 | email    | String | Unique email    |
-| role     | String | admin/user/etc. |
-| password | String | Hashed password |
+| password | String | User password |
+| bio      | String | User profile bio |
+| major    | String | User major |
+| followedCourses | [{ code, name }] | Followed courses list |
+| role     | String | student/admin |
+
+Course
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| code     | String | Unique course code |
+| title    | String | Course title |
+| professor | String | Professor name(s) |
+| department | String | Department name |
+| averageRating | Number | Aggregate course rating |
+| createdBy | ObjectId | User who created course |
+
+Post (Discussion)
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| title    | String | Discussion title |
+| content  | String | Discussion content |
+| author   | ObjectId | User reference |
+| authorName | String | Author display name |
+| course   | ObjectId | Course reference |
+| courseCode | String | Related course code |
+| tags     | [String] | Discussion tags |
+| upvotes  | Number | Vote count |
+| commentsCount | Number | Number of comments |
+| resources | [ObjectId] | Linked resource refs |
+
+Comment
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| postId   | ObjectId | Discussion post reference |
+| author   | ObjectId | User reference |
+| authorName | String | Author display name |
+| body     | String | Comment text |
+
+ProfessorReview
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| professorName | String | Professor name |
+| department | String | Department name |
+| course   | ObjectId | Course reference |
+| courseCode | String | Related course code |
+| reviewTitle | String | Review headline |
+| reviewText | String | Review content |
+| author   | ObjectId | User reference |
+| authorName | String | Author display name |
+| rating   | Number | Rating from 1 to 5 |
+| tags     | [String] | Review tags |
+| likes    | Number | Like count |
+
+MiniCourseSubject
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| subject  | String | Unique mini-course subject |
+| createdBy | ObjectId | Creator reference |
+
+Resource
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| title    | String | Resource title |
+| type     | String | youtube/pdf/link/github/textbook |
+| url      | String | Resource URL |
+| addedBy  | ObjectId | User reference |
+| course   | ObjectId | Course reference |
+| price    | Number | Textbook price (optional) |
+| condition | String | Textbook condition (optional) |
+
+Review
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| user     | ObjectId | User reference |
+| course   | ObjectId | Course reference |
+| rating   | Number | Rating from 1 to 5 |
+| comment  | String | Course review comment |
+
+Tutorial
+| Field    | Type   | Description     |
+| -------- | ------ | --------------- |
+| title    | String | Tutorial title |
+| description | String | Tutorial summary |
+| author   | ObjectId | Author reference |
+| content  | [{ title, body, resourceLinks }] | Tutorial sections |
+| tags     | [String] | Tutorial tags |
+| rating   | Number | Tutorial rating |
 
 ## Client Routes (example)
 | Route         | Description       |
 | ------------- | ----------------- |
 | `/`           | Homepage          |
+| `/about`      | About page        |
+| `/courses`    | Browse courses    |
+| `/courses/[courseCode]` | Course detail + discussions |
+| `/discussions/[discussionId]` | Discussion detail page |
 | `/login`      | User login        |
-| `/dashboard`  | User dashboard    |
-| `/items`      | List of items     |
-| `/items/[id]` | View details page |
+| `/mini-courses` | Mini-course discovery |
+| `/professors/[professorName]` | Professor profile + reviews |
+| `/profile`    | User profile      |
+| `/signup`     | User registration |
 
 ## Future Improvements
 - what would you like to do next?
