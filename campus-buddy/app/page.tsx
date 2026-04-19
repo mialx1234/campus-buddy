@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import DiscussionCard from "./components/DiscussionCard";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Star, TrendingUp, PlusCircle } from "lucide-react";
+import { ArrowRight, Star, TrendingUp, PlusCircle, ChevronDown } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 
 type CourseSummary = {
@@ -48,20 +48,6 @@ type Discussion = {
   tags: string[];
 };
 
-type Comment = {
-  id: string;
-  author: string;
-  body: string;
-  timestamp: string;
-};
-
-const discussionIdMap: Record<string, string> = {
-  "Need help with Java loops": "csci-1301-loops",
-  "Best resources for studying recursion": "csci-1301-recursion",
-  "Project idea for software development": "csci-1302-project-idea",
-  "Help understanding linked lists": "csci-2670-linked-lists",
-};
-
 type ProfessorSummary = {
   professorName: string;
   averageRating: number;
@@ -82,24 +68,25 @@ type DiscussionApiItem = {
   tags?: string[];
 };
 
-type CommentApiItem = {
-  id: string;
-  author: string;
-  body: string;
-  timeDate?: string;
-  createdAt?: string;
-};
-
 export default function Home() {
-  const { isLoggedIn, logout } = useAuth();
+  const { isLoggedIn } = useAuth();
   const [currentUsername, setCurrentUsername] = useState("You");
   const [discussions, setDiscussions] = useState<Discussion[]>([]);
-  const [selectedDiscussionId, setSelectedDiscussionId] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [commentsByDiscussion, setCommentsByDiscussion] = useState<Record<string, Comment[]>>({});
   const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
   const [popularCourses, setPopularCourses] = useState<CourseSummary[]>([]);
+  const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
   const [isTopProfessorsLoading, setIsTopProfessorsLoading] = useState(true);
+
+  const [courseSearch, setCourseSearch] = useState("");
+  const [isCourseDropdownOpen, setIsCourseDropdownOpen] = useState(false);
+  const courseDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const [formData, setFormData] = useState({
+    title: "",
+    description: "",
+    course: "",
+    tag: "",
+  });
 
   useEffect(() => {
     const username = localStorage.getItem("username") || "You";
@@ -108,43 +95,40 @@ export default function Home() {
     const loadInitialData = async () => {
       try {
         const [discussionResponse, professorResponse, courseResponse] = await Promise.all([
-          fetch("/api/discussions?limit=8"),
+          fetch("/api/discussions?limit=4"),
           fetch("/api/professors"),
-          fetch("/api/courses?limit=6"),
+          fetch("/api/courses"),
         ]);
 
         if (discussionResponse.ok) {
           const discussionData = await discussionResponse.json();
           const mapped: Discussion[] = Array.isArray(discussionData)
             ? (discussionData as DiscussionApiItem[]).map((discussion) => ({
-                id: String(discussion.id),
-                title: discussion.title,
-                description: discussion.description ?? discussion.content ?? "",
-                author: discussion.author,
-                timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
-                commentCount: discussion.comments ?? 0,
-                votes: discussion.votes ?? discussion.likes ?? 0,
-                tags: Array.isArray(discussion.tags) ? discussion.tags : [],
-              }))
+              id: String(discussion.id),
+              title: discussion.title,
+              description: discussion.description ?? discussion.content ?? "",
+              author: discussion.author,
+              timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
+              commentCount: discussion.comments ?? 0,
+              votes: discussion.votes ?? discussion.likes ?? 0,
+              tags: Array.isArray(discussion.tags) ? discussion.tags : [],
+            }))
             : [];
 
           setDiscussions(mapped);
-          if (!selectedDiscussionId && mapped[0]?.id) {
-            setSelectedDiscussionId(mapped[0].id);
-          }
         }
 
         if (professorResponse.ok) {
           const professorData = await professorResponse.json();
           const mappedProfessors: ProfessorSummary[] = Array.isArray(professorData)
             ? professorData
-                .map((professor) => ({
-                  professorName: String(professor.professorName ?? "").trim(),
-                  averageRating: Number(professor.averageRating ?? 0),
-                  totalReviewCount: Number(professor.totalReviewCount ?? 0),
-                }))
-                .filter((professor) => professor.professorName)
-                .slice(0, 6)
+              .map((professor) => ({
+                professorName: String(professor.professorName ?? "").trim(),
+                averageRating: Number(professor.averageRating ?? 0),
+                totalReviewCount: Number(professor.totalReviewCount ?? 0),
+              }))
+              .filter((professor) => professor.professorName)
+              .slice(0, 6)
             : [];
 
           setTopProfessors(mappedProfessors);
@@ -154,78 +138,57 @@ export default function Home() {
           const courseData = await courseResponse.json();
           const mappedCourses: CourseSummary[] = Array.isArray(courseData)
             ? courseData
-                .map((course) => ({
-                  code: String(course.code ?? "").trim(),
-                  title: String(course.title ?? "").trim(),
-                }))
-                .filter((course) => course.code && course.title)
+              .map((course) => ({
+                code: String(course.code ?? "").trim(),
+                title: String(course.title ?? "").trim(),
+              }))
+              .filter((course) => course.code && course.title)
             : [];
-          setPopularCourses(mappedCourses);
+
+          setAllCourses(mappedCourses);
+          setPopularCourses(mappedCourses.slice(0, 6));
         }
       } catch {
-        // Keep empty state when API is unavailable.
       } finally {
         setIsTopProfessorsLoading(false);
       }
     };
 
     void loadInitialData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadCommentsForDiscussion = async (discussionId: string) => {
-    try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`);
-      if (!response.ok) {
-        return;
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        courseDropdownRef.current &&
+        !courseDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsCourseDropdownOpen(false);
       }
+    };
 
-      const data = await response.json();
-      const mapped: Comment[] = Array.isArray(data)
-        ? (data as CommentApiItem[]).map((comment) => ({
-            id: String(comment.id),
-            author: comment.author,
-            body: comment.body,
-            timestamp: formatTimeAgo(comment.timeDate ?? comment.createdAt),
-          }))
-        : [];
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
-      setCommentsByDiscussion((prev) => ({ ...prev, [discussionId]: mapped }));
-    } catch {
-      // Ignore request failures to avoid interrupting UI usage.
+  const filteredCourses = useMemo(() => {
+    const query = courseSearch.trim().toLowerCase();
+
+    if (!query) {
+      return allCourses.slice(0, 8);
     }
-  };
 
-  const handleDiscussionClick = (id: string) => {
-    setSelectedDiscussionId(id);
-    setIsModalOpen(true);
-    if (!commentsByDiscussion[id]) {
-      void loadCommentsForDiscussion(id);
-    }
-  };
-
-  const handleOpenModal = () => {
-    if (!selectedDiscussionId && discussions.length > 0) {
-      setSelectedDiscussionId(discussions[0].id);
-    }
-    setIsModalOpen(true);
-
-    const fallbackId = selectedDiscussionId ?? discussions[0]?.id;
-    if (fallbackId && !commentsByDiscussion[fallbackId]) {
-      void loadCommentsForDiscussion(fallbackId);
-    }
-  };
-
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    course: "",
-    tag: "",
-  });
-
-  const handleLogout = () => {
-    logout();
-  };
+    return allCourses
+      .filter(
+        (course) =>
+          course.code.toLowerCase().includes(query) ||
+          course.title.toLowerCase().includes(query) ||
+          `${course.code} ${course.title}`.toLowerCase().includes(query)
+      )
+      .slice(0, 8);
+  }, [allCourses, courseSearch]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -238,8 +201,48 @@ export default function Home() {
     }));
   };
 
+  const handleCourseInputChange = (value: string) => {
+    setCourseSearch(value);
+    setIsCourseDropdownOpen(true);
+    setFormData((prev) => ({
+      ...prev,
+      course: "",
+    }));
+  };
+
+  const handleCourseSelect = (course: CourseSummary) => {
+    setCourseSearch(`${course.code} — ${course.title}`);
+    setFormData((prev) => ({
+      ...prev,
+      course: course.code,
+    }));
+    setIsCourseDropdownOpen(false);
+  };
+
+  const resolveCourseCode = () => {
+    if (formData.course) return formData.course;
+
+    const normalized = courseSearch.trim().toLowerCase();
+    if (!normalized) return "";
+
+    const exactMatch = allCourses.find(
+      (course) =>
+        course.code.toLowerCase() === normalized ||
+        course.title.toLowerCase() === normalized ||
+        `${course.code} — ${course.title}`.toLowerCase() === normalized
+    );
+
+    return exactMatch?.code ?? "";
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    const selectedCourseCode = resolveCourseCode();
+    if (!selectedCourseCode) {
+      setIsCourseDropdownOpen(true);
+      return;
+    }
 
     try {
       const response = await fetch("/api/discussions", {
@@ -249,14 +252,12 @@ export default function Home() {
           title: formData.title,
           description: formData.description,
           author: currentUsername,
-          relatedCourse: formData.course,
-          tags: [formData.course, formData.tag].filter(Boolean),
+          relatedCourse: selectedCourseCode,
+          tags: formData.tag.trim() ? [formData.tag.trim()] : [],
         }),
       });
 
-      if (!response.ok) {
-        return;
-      }
+      if (!response.ok) return;
 
       const created = await response.json();
       const newDiscussion: Discussion = {
@@ -271,8 +272,6 @@ export default function Home() {
       };
 
       setDiscussions((prev) => [newDiscussion, ...prev]);
-      setSelectedDiscussionId(newDiscussion.id);
-      setCommentsByDiscussion((prev) => ({ ...prev, [newDiscussion.id]: [] }));
     } catch {
       return;
     }
@@ -283,341 +282,235 @@ export default function Home() {
       course: "",
       tag: "",
     });
-  };
-
-  const handleSelectDiscussion = (id: string) => {
-    setSelectedDiscussionId(id);
-    if (!commentsByDiscussion[id]) {
-      void loadCommentsForDiscussion(id);
-    }
-  };
-
-  const handleAddComment = async (discussionId: string, body: string) => {
-    try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ author: currentUsername, body }),
-      });
-
-      if (!response.ok) {
-        return;
-      }
-
-      const created = await response.json();
-      setCommentsByDiscussion((prev) => ({
-        ...prev,
-        [discussionId]: [
-          ...(prev[discussionId] ?? []),
-          {
-            id: String(created.id),
-            author: created.author,
-            body: created.body,
-            timestamp: formatTimeAgo(created.timeDate ?? created.createdAt),
-          },
-        ],
-      }));
-
-      setDiscussions((prev) =>
-        prev.map((discussion) =>
-          discussion.id === discussionId
-            ? { ...discussion, commentCount: discussion.commentCount + 1 }
-            : discussion
-        )
-      );
-    } catch {
-      // Ignore request failures to avoid blocking the modal.
-    }
-  };
-
-  const handleDeleteComment = async (discussionId: string, commentId: string) => {
-    try {
-      const response = await fetch(
-        `/api/discussions/${encodeURIComponent(discussionId)}/comments/${encodeURIComponent(commentId)}`,
-        { method: "DELETE" }
-      );
-
-      if (!response.ok) {
-        return;
-      }
-
-      setCommentsByDiscussion((prev) => {
-        const discussionComments = prev[discussionId] ?? [];
-        return {
-          ...prev,
-          [discussionId]: discussionComments.filter((comment) => comment.id !== commentId),
-        };
-      });
-
-      setDiscussions((prev) =>
-        prev.map((discussion) =>
-          discussion.id === discussionId
-            ? { ...discussion, commentCount: Math.max(discussion.commentCount - 1, 0) }
-            : discussion
-        )
-      );
-    } catch {
-      // Ignore request failures to avoid blocking the modal.
-    }
-  };
-
-  const handleCreateDiscussion = async (courseCode: string, title: string, description: string) => {
-    try {
-      const response = await fetch("/api/discussions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          author: currentUsername,
-          relatedCourse: courseCode,
-          tags: [courseCode],
-        }),
-      });
-
-      if (!response.ok) {
-        return;
-      }
-
-      const created = await response.json();
-      const newDiscussion: Discussion = {
-        id: String(created.id),
-        title: created.title,
-        description: created.description ?? created.content ?? "",
-        author: created.author,
-        timeAgo: formatTimeAgo(created.timeDate ?? created.createdAt),
-        commentCount: created.comments ?? 0,
-        votes: created.votes ?? created.likes ?? 0,
-        tags: Array.isArray(created.tags) ? created.tags : [],
-      };
-
-      setDiscussions((prev) => [newDiscussion, ...prev]);
-      setSelectedDiscussionId(newDiscussion.id);
-      setCommentsByDiscussion((prev) => ({ ...prev, [newDiscussion.id]: [] }));
-    } catch {
-      // Ignore request failures to avoid blocking the modal.
-    }
-  };
-
-  const handleDeleteDiscussion = async (discussionId: string) => {
-    const discussionToDelete = discussions.find((discussion) => discussion.id === discussionId);
-    if (!discussionToDelete || discussionToDelete.author !== currentUsername) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}`, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) {
-        return;
-      }
-
-      setDiscussions((prev) => prev.filter((discussion) => discussion.id !== discussionId));
-      setCommentsByDiscussion((prev) => {
-        const updated = { ...prev };
-        delete updated[discussionId];
-        return updated;
-      });
-      if (selectedDiscussionId === discussionId) {
-        setSelectedDiscussionId(null);
-      }
-    } catch {
-      // Ignore request failures to avoid blocking the modal.
-    }
+    setCourseSearch("");
+    setIsCourseDropdownOpen(false);
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f8f8]">
+    <div className="min-h-screen bg-white">
       <Navbar />
 
-      <section className="w-full bg-[#BA0C2F]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-10 py-20">
-          <div className="max-w-xl text-white">
-            <h1 className="text-5xl font-bold leading-tight">
-              Welcome to
-              <br />
-              CampusBuddy
-            </h1>
+      <section className="relative isolate w-full overflow-hidden">
+        <div className="relative min-h-[78vh] w-full">
+          <Image
+            src="/images/arch.jpg"
+            alt="UGA Arch"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-[62%_center]"
+          />
 
-            <p className="mt-6 text-lg text-white/90">
-              Your community-driven learning platform. Discuss courses,
-              review professors, share resources, and learn together.
-            </p>
+          <div className="relative z-10 mx-auto flex min-h-[78vh] max-w-7xl items-center justify-start px-6 sm:px-10">
+            <div className="w-full max-w-[520px] rounded-[2rem] border border-white/50 bg-white/45 p-8 text-left text-[#111827] shadow-[0_20px_60px_rgba(0,0,0,0.10)] backdrop-blur-md sm:p-10">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#BA0C2F]">
+                UGA Student Community
+              </p>
 
-            <div className="mt-8 flex gap-4">
-              {isLoggedIn ? (
-                <>
-                  <Link
-                    href="/courses"
-                    className="rounded-lg bg-white px-6 py-3 font-semibold text-[#c10022] transition hover:bg-gray-200"
-                  >
-                    Browse Courses
-                  </Link>
+              <h1 className="mt-4 text-4xl font-bold leading-[1.05] sm:text-5xl lg:text-6xl">
+                Welcome to
+                <span className="mt-2 block text-[#BA0C2F]">CampusBuddy</span>
+              </h1>
 
-                  <Link
-                    href="/mini-courses"
-                    className="rounded-lg border-2 border-white px-6 py-3 font-semibold text-white transition hover:bg-white hover:text-black"
-                  >
-                    Explore Mini-Courses
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link
-                    href="/login"
-                    className="rounded-lg bg-white px-6 py-3 font-semibold text-[#c10022] transition hover:bg-gray-200"
-                  >
-                    Log In
-                  </Link>
+              <p className="mt-6 max-w-[44ch] text-base leading-7 text-[#374151] sm:text-lg">
+                Discuss courses, review professors, share resources, and learn
+                together with fellow UGA students.
+              </p>
 
-                  <Link
-                    href="/signup"
-                    className="rounded-lg border-2 border-white px-6 py-3 font-semibold text-white transition hover:bg-white hover:text-black"
-                  >
-                    Create Account
-                  </Link>
-                </>
-              )}
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {isLoggedIn ? (
+                  <>
+                    <Link
+                      href="/courses"
+                      className="inline-flex items-center justify-center rounded-full bg-[#BA0C2F] px-6 py-3 text-sm font-semibold text-white transition hover:scale-[1.02] hover:bg-[#a20b28]"
+                    >
+                      Browse Courses
+                    </Link>
+
+                    <Link
+                      href="/mini-courses"
+                      className="inline-flex items-center justify-center rounded-full border border-white/70 bg-white/80 px-6 py-3 text-sm font-semibold text-[#111827] transition hover:bg-white"
+                    >
+                      Explore Mini-Courses
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center justify-center rounded-full bg-[#BA0C2F] px-6 py-3 text-sm font-semibold text-white transition hover:scale-[1.02] hover:bg-[#a20b28]"
+                    >
+                      Log In
+                    </Link>
+
+                    <Link
+                      href="/signup"
+                      className="inline-flex items-center justify-center rounded-full border border-white/70 bg-white/80 px-6 py-3 text-sm font-semibold text-[#111827] transition hover:bg-white"
+                    >
+                      Create Account
+                    </Link>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="relative h-[300px] w-[600px] overflow-hidden rounded-xl shadow-[0_20px_60px_rgba(0,0,0,0.35)]">
-            <Image
-              src="/images/arch.jpg"
-              alt="UGA Arch"
-              fill
-              sizes="(max-width: 768px) 100vw, 600px"
-              className="object-cover"
-            />
           </div>
         </div>
       </section>
 
       {isLoggedIn && (
-        <section className="mx-auto max-w-7xl px-10 pt-14">
-          <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
-            <div className="mb-6 flex items-center gap-3">
-              <PlusCircle className="h-7 w-7 text-[#c10022]" />
-              <h2 className="text-2xl font-bold text-[#0f172a]">
+        <section className="relative overflow-hidden px-6 pt-14 pb-10 sm:px-10 lg:pt-18">
+          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_left,rgba(186,12,47,0.10),transparent_30%),radial-gradient(circle_at_bottom_right,rgba(186,12,47,0.06),transparent_28%)]" />
+
+          <div className="mx-auto max-w-7xl">
+            <div className="w-full rounded-[2rem] border border-[#BA0C2F]/20 bg-white/70 p-8 text-left text-[#111827] shadow-[0_20px_60px_rgba(0,0,0,0.08)] backdrop-blur-md sm:p-8">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#BA0C2F]">
+                Join the Conversation
+              </p>
+
+              <h2 className="mt-4 text-3xl font-bold leading-[1.08] sm:text-4xl">
                 Start a New Discussion
               </h2>
+
+              <p className="mt-4 max-w-[54ch] text-base leading-7 text-[#374151] sm:text-lg">
+                Ask questions, share advice, and connect your post to the right course.
+              </p>
+
+              <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="title"
+                      className="mb-2 block text-sm font-semibold text-[#111827]"
+                    >
+                      Title
+                    </label>
+                    <input
+                      id="title"
+                      name="title"
+                      type="text"
+                      value={formData.title}
+                      onChange={handleChange}
+                      placeholder="Ex: Best professor for CSCI 1302?"
+                      required
+                      className="w-full rounded-2xl border border-[#BA0C2F]/10 bg-white/80 px-4 py-3 text-sm text-[#111827] outline-none transition placeholder:text-[#6b7280] focus:border-[#BA0C2F]"
+                    />
+                  </div>
+
+                  <div ref={courseDropdownRef} className="relative">
+                    <label
+                      htmlFor="course-search"
+                      className="mb-2 block text-sm font-semibold text-[#111827]"
+                    >
+                      Course
+                    </label>
+
+                    <div className="relative">
+                      <input
+                        id="course-search"
+                        type="text"
+                        value={courseSearch}
+                        onChange={(e) => handleCourseInputChange(e.target.value)}
+                        onFocus={() => setIsCourseDropdownOpen(true)}
+                        placeholder="Search by course code or title"
+                        required
+                        className="w-full rounded-2xl border border-[#BA0C2F]/10 bg-white/80 px-4 py-3 pr-11 text-sm text-[#111827] outline-none transition placeholder:text-[#6b7280] focus:border-[#BA0C2F]"
+                      />
+                      <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7280]" />
+                    </div>
+
+                    {isCourseDropdownOpen && (
+                      <div className="absolute z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-2xl border border-[#BA0C2F]/15 bg-white/90 shadow-[0_18px_40px_rgba(15,23,42,0.12)] backdrop-blur-md">
+                        {filteredCourses.length > 0 ? (
+                          filteredCourses.map((course) => (
+                            <button
+                              key={course.code}
+                              type="button"
+                              onClick={() => handleCourseSelect(course)}
+                              className="block w-full border-b border-gray-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-[#fff8f9]"
+                            >
+                              <p className="text-sm font-semibold text-[#111827]">
+                                {course.code}
+                              </p>
+                              <p className="mt-0.5 text-sm text-[#6b7280]">
+                                {course.title}
+                              </p>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-4 py-3 text-sm text-[#6b7280]">
+                            No courses found.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="description"
+                    className="mb-2 block text-sm font-semibold text-[#111827]"
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    id="description"
+                    name="description"
+                    value={formData.description}
+                    onChange={handleChange}
+                    placeholder="Write your question or topic here..."
+                    required
+                    rows={5}
+                    className="w-full rounded-2xl border border-[#BA0C2F]/10 bg-white/80 px-4 py-3 text-sm text-[#111827] outline-none transition placeholder:text-[#6b7280] focus:border-[#BA0C2F]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="tag"
+                    className="mb-2 block text-sm font-semibold text-[#111827]"
+                  >
+                    Extra Tag <span className="font-normal text-[#6b7280]">(optional)</span>
+                  </label>
+                  <input
+                    id="tag"
+                    name="tag"
+                    type="text"
+                    value={formData.tag}
+                    onChange={handleChange}
+                    placeholder="Ex: Advice, Midterm, Study Group"
+                    className="w-full rounded-2xl border border-[#BA0C2F]/10 bg-white/80 px-4 py-3 text-sm text-[#111827] outline-none transition placeholder:text-[#6b7280] focus:border-[#BA0C2F]"
+                  />
+                </div>
+
+                <div className="flex justify-end pt-3">
+                  <button
+                    type="submit"
+                    className="rounded-full bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:scale-[1.02] hover:bg-[#a20b28]"
+                  >
+                    Post Discussion
+                  </button>
+                </div>
+              </form>
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="title"
-                    className="mb-2 block text-sm font-semibold text-[#111827]"
-                  >
-                    Title
-                  </label>
-                  <input
-                    id="title"
-                    name="title"
-                    type="text"
-                    value={formData.title}
-                    onChange={handleChange}
-                    placeholder="Ex: Best professor for CSCI 1302?"
-                    required
-                    className="w-full rounded-2xl border border-gray-200 bg-[#f7f7f8] px-4 py-3 text-sm text-[#111827] outline-none transition focus:border-[#c10022]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="course"
-                    className="mb-2 block text-sm font-semibold text-[#111827]"
-                  >
-                    Course
-                  </label>
-                  <input
-                    id="course"
-                    name="course"
-                    type="text"
-                    value={formData.course}
-                    onChange={handleChange}
-                    placeholder="Ex: CSCI 1302"
-                    required
-                    className="w-full rounded-2xl border border-gray-200 bg-[#f7f7f8] px-4 py-3 text-sm text-[#111827] outline-none transition focus:border-[#c10022]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="description"
-                  className="mb-2 block text-sm font-semibold text-[#111827]"
-                >
-                  Description
-                </label>
-                <textarea
-                  id="description"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleChange}
-                  placeholder="Write your question or topic here..."
-                  required
-                  rows={5}
-                  className="w-full rounded-2xl border border-gray-200 bg-[#f7f7f8] px-4 py-3 text-sm text-[#111827] outline-none transition focus:border-[#c10022]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="tag"
-                  className="mb-2 block text-sm font-semibold text-[#111827]"
-                >
-                  Extra Tag
-                </label>
-                <input
-                  id="tag"
-                  name="tag"
-                  type="text"
-                  value={formData.tag}
-                  onChange={handleChange}
-                  placeholder="Ex: Advice, Midterm, Study Group"
-                  className="w-full rounded-2xl border border-gray-200 bg-[#f7f7f8] px-4 py-3 text-sm text-[#111827] outline-none transition focus:border-[#c10022]"
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#c10022] px-6 py-3 font-semibold text-white transition hover:bg-[#990e2a]"
-                >
-                  Post Discussion
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="rounded-lg border border-gray-300 bg-white px-6 py-3 font-semibold text-[#374151] transition hover:border-[#c10022] hover:text-[#c10022]"
-                >
-                  Log Out
-                </button>
-              </div>
-            </form>
           </div>
         </section>
       )}
 
-      <section className="mx-auto max-w-7xl px-10 py-14">
+      <section className="mx-auto max-w-7xl px-6 py-16 sm:px-10">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[2fr_1fr]">
           <div>
-            <div className="mb-8 flex items-center justify-between">
+            <div className="mb-8 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <TrendingUp className="h-7 w-7 text-[#c10022]" />
-                <h2 className="text-4xl font-bold text-[#0f172a]">
+                <TrendingUp className="h-7 w-7 text-[#BA0C2F]" />
+                <h2 className="text-3xl font-bold text-[#0f172a] sm:text-4xl">
                   Trending Discussions
                 </h2>
               </div>
 
               <Link
                 href="/courses"
-                className="flex items-center gap-2 text-xl font-semibold text-[#c10022] hover:underline"
+                className="flex items-center gap-2 text-base font-semibold text-[#BA0C2F] hover:underline sm:text-lg"
               >
                 View All
                 <ArrowRight className="h-5 w-5" />
@@ -648,7 +541,7 @@ export default function Home() {
               <div className="mt-6 flex justify-center">
                 <Link
                   href="/login"
-                  className="text-sm font-semibold text-[#c10022] hover:underline"
+                  className="text-sm font-semibold text-[#BA0C2F] hover:underline"
                 >
                   Read more ↓
                 </Link>
@@ -657,7 +550,7 @@ export default function Home() {
           </div>
 
           <div className="space-y-8">
-            <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
+            <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-[0_10px_40px_rgba(15,23,42,0.06)]">
               <h3 className="mb-6 text-2xl font-bold text-[#0f172a]">
                 Popular Courses
               </h3>
@@ -674,7 +567,7 @@ export default function Home() {
                           ? `/courses/${encodeURIComponent(course.code)}`
                           : "/login"
                       }
-                      className="block rounded-2xl bg-[#f7f7f8] px-5 py-4 transition hover:-translate-y-0.5 hover:bg-[#efefef] hover:shadow-sm"
+                      className="block rounded-2xl border border-transparent bg-[#f8fafc] px-5 py-4 transition hover:-translate-y-0.5 hover:border-gray-200 hover:bg-white hover:shadow-sm"
                     >
                       <p className="text-lg font-semibold text-[#111827]">
                         {course.title}
@@ -688,9 +581,9 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-sm">
+            <div className="rounded-[2rem] border border-gray-200 bg-white p-8 shadow-[0_10px_40px_rgba(15,23,42,0.06)]">
               <div className="mb-6 flex items-center gap-3">
-                <Star className="h-6 w-6 text-[#c10022]" />
+                <Star className="h-6 w-6 text-[#BA0C2F]" />
                 <h3 className="text-2xl font-bold text-[#0f172a]">
                   Top-Rated Professors
                 </h3>
@@ -698,18 +591,22 @@ export default function Home() {
 
               <div className="space-y-3">
                 {isTopProfessorsLoading ? (
-                  <p className="px-3 py-2 text-sm text-[#6b7280]">Loading top professors...</p>
+                  <p className="px-3 py-2 text-sm text-[#6b7280]">
+                    Loading top professors...
+                  </p>
                 ) : topProfessors.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-[#6b7280]">No professor ratings found yet.</p>
+                  <p className="px-3 py-2 text-sm text-[#6b7280]">
+                    No professor ratings found yet.
+                  </p>
                 ) : (
                   topProfessors.map((professor) => (
                     <Link
                       key={professor.professorName}
                       href={`/professors/${encodeURIComponent(professor.professorName)}`}
-                      className="rounded-xl transition hover:bg-[#f9fafb]"
+                      className="block rounded-xl transition hover:bg-[#f9fafb]"
                     >
                       <div className="flex items-center gap-3 px-3 py-2.5">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#b0002a] text-sm font-bold text-white">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#BA0C2F] text-sm font-bold text-white">
                           {initialsFromName(professor.professorName)}
                         </div>
 

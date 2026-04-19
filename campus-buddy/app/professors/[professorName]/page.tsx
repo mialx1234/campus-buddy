@@ -12,8 +12,8 @@ import LeaveReviewSection from "./LeaveReviewSection";
 type ProfessorSummary = {
   professorName: string;
   department?: string;
-  averageRating: number;
-  totalReviewCount: number;
+  averageRating?: number;
+  totalReviewCount?: number;
   coursesTaught?: string[];
 };
 
@@ -28,6 +28,8 @@ type ProfessorReview = {
   likes?: number;
   tags?: string[];
 };
+
+const REVIEWS_PER_PAGE = 5;
 
 const formatTimeAgo = (dateValue?: string) => {
   if (!dateValue) return "Just now";
@@ -59,6 +61,7 @@ export default function ProfessorPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string>("All");
+  const [currentPage, setCurrentPage] = useState(1);
   const [summary, setSummary] = useState<ProfessorSummary | null>(null);
   const [reviews, setReviews] = useState<ProfessorReview[]>([]);
 
@@ -73,21 +76,40 @@ export default function ProfessorPage() {
           fetch(`/api/professors/${encodeURIComponent(professorName)}/reviews`),
         ]);
 
-        if (!summaryResponse.ok || !reviewsResponse.ok) {
+        if (!summaryResponse.ok) {
           throw new Error("Failed to load professor data");
         }
 
         const summaryData = await summaryResponse.json();
-        const reviewsData = await reviewsResponse.json();
 
         const matchingSummary = Array.isArray(summaryData)
           ? (summaryData as ProfessorSummary[]).find(
-              (item) => item.professorName.toLowerCase() === professorName.toLowerCase()
-            ) ?? (summaryData as ProfessorSummary[])[0] ?? null
+              (item) =>
+                String(item.professorName ?? "").trim().toLowerCase() ===
+                professorName.trim().toLowerCase()
+            ) ??
+            (summaryData as ProfessorSummary[]).find(
+              (item) =>
+                String(item.professorName ?? "")
+                  .trim()
+                  .toLowerCase()
+                  .includes(professorName.trim().toLowerCase())
+            ) ??
+            null
           : null;
 
         setSummary(matchingSummary);
-        setReviews(Array.isArray(reviewsData) ? (reviewsData as ProfessorReview[]) : []);
+
+        if (reviewsResponse.ok) {
+          const reviewsData = await reviewsResponse.json();
+          setReviews(Array.isArray(reviewsData) ? (reviewsData as ProfessorReview[]) : []);
+        } else {
+          setReviews([]);
+        }
+
+        if (!matchingSummary) {
+          setLoadError("We couldn&apos;t find this professor in the database.");
+        }
       } catch {
         setSummary(null);
         setReviews([]);
@@ -116,10 +138,21 @@ export default function ProfessorPage() {
     return reviews.filter((review) => (review.tags ?? []).includes(selectedTag));
   }, [reviews, selectedTag]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedTag, reviews.length]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE));
+  const paginatedReviews = filteredReviews.slice(
+    (currentPage - 1) * REVIEWS_PER_PAGE,
+    currentPage * REVIEWS_PER_PAGE
+  );
+
   const displayName = summary?.professorName ?? professorName;
-  const coursesTaught = summary?.coursesTaught ?? [];
-  const totalReviews = summary?.totalReviewCount ?? reviews.length;
+  const coursesTaught = Array.isArray(summary?.coursesTaught) ? summary.coursesTaught : [];
+  const totalReviews = Number(summary?.totalReviewCount ?? reviews.length ?? 0);
   const averageRating = Number(summary?.averageRating ?? 0);
+  const department = summary?.department ?? "";
 
   if (isLoading) {
     return (
@@ -128,35 +161,20 @@ export default function ProfessorPage() {
         <main className="mx-auto max-w-5xl px-6 py-10">
           <h1 className="text-3xl font-bold text-slate-900">Loading professor...</h1>
         </main>
+        <Footer />
       </div>
     );
   }
 
-  if (loadError) {
-    return (
-      <div className="min-h-screen bg-[#f8fafc]">
-        <Navbar />
-        <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Professor not available</h1>
-          <p className="mt-3 text-slate-600">{loadError}</p>
-          <Link
-            href="/courses"
-            className="mt-6 inline-block rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white"
-          >
-            Back to Courses
-          </Link>
-        </main>
-      </div>
-    );
-  }
-
-  if (!summary && reviews.length === 0) {
+  if (!summary) {
     return (
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
           <h1 className="text-3xl font-bold text-slate-900">Professor not found</h1>
-          <p className="mt-3 text-slate-600">We couldn&apos;t find this professor in the database.</p>
+          <p className="mt-3 text-slate-600">
+            {loadError || "We couldn&apos;t find this professor in the database."}
+          </p>
           <Link
             href="/courses"
             className="mt-6 inline-block rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white"
@@ -184,7 +202,7 @@ export default function ProfessorPage() {
         <section className="grid grid-cols-1 gap-8 lg:grid-cols-[2fr_1fr]">
           <div className="rounded-3xl bg-white p-8 shadow-sm">
             <p className="text-sm font-semibold uppercase tracking-wide text-[#BA0C2F]">
-              {summary?.department || "Professor Profile"}
+              {department || "Professor Profile"}
             </p>
             <h1 className="mt-2 text-4xl font-bold text-slate-900">{displayName}</h1>
             <p className="mt-6 max-w-4xl leading-8 text-slate-700">
@@ -215,16 +233,19 @@ export default function ProfessorPage() {
             <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
               Average Rating
             </p>
-            <p className="mt-4 text-6xl font-extrabold text-[#BA0C2F]">
-              {averageRating.toFixed(2)}
-            </p>
+            <div className="mt-4 flex items-end justify-center gap-2">
+              <p className="text-6xl font-extrabold text-[#BA0C2F]">
+                {averageRating.toFixed(2)}
+              </p>
+              <span className="pb-1 text-lg font-medium text-slate-400">/5.00</span>
+            </div>
             <p className="mt-3 text-sm text-slate-600">Based on {totalReviews} reviews</p>
           </div>
         </section>
 
         <LeaveReviewSection
           professorName={displayName}
-          department={summary?.department ?? ""}
+          department={department}
           defaultCourseCode={coursesTaught[0] ?? ""}
         />
 
@@ -264,7 +285,7 @@ export default function ProfessorPage() {
 
           <div className="space-y-5">
             {filteredReviews.length > 0 ? (
-              filteredReviews.map((review) => (
+              paginatedReviews.map((review) => (
                 <ReviewCard
                   key={review.id}
                   title={review.reviewTitle}
@@ -285,6 +306,43 @@ export default function ProfessorPage() {
               </div>
             )}
           </div>
+
+          {filteredReviews.length > 0 && totalPages > 1 && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                disabled={currentPage === 1}
+                className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#BA0C2F] hover:text-[#BA0C2F] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Previous
+              </button>
+
+              {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                    currentPage === page
+                      ? "bg-[#BA0C2F] text-white"
+                      : "border border-slate-300 text-slate-700 hover:border-[#BA0C2F] hover:text-[#BA0C2F]"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                disabled={currentPage === totalPages}
+                className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#BA0C2F] hover:text-[#BA0C2F] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </section>
       </main>
 
