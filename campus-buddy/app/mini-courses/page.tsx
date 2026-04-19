@@ -27,6 +27,7 @@ interface PopularMiniCourse {
   author: string;
   views: number;
   tag: string;
+  videoId?: string;
 }
 
 function VideoThumbnail({ duration, preview, thumbnail }: { duration?: string; preview?: boolean; thumbnail?: string }) {
@@ -117,10 +118,18 @@ function CourseCard({ course, isSaved, onToggleSave }: { course: MiniCourse; isS
 
 function PopularCard({ course }: { course: PopularMiniCourse }) {
   const [hovered, setHovered] = useState(false);
+
+  const handleClick = () => {
+    if (course.videoId) {
+      window.open(`https://www.youtube.com/watch?v=${course.videoId}`, "_blank");
+    }
+  };
+
   return (
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onClick={handleClick}
       className={`bg-card p-4 rounded-lg flex flex-col gap-3 cursor-pointer transition-all duration-200 flex-1 min-w-0 ${
         hovered ? "shadow-md -translate-y-1" : "shadow-sm"
       }`}
@@ -376,6 +385,22 @@ export default function MiniCoursesPage() {
 
   const isCourseSaved = (course: MiniCourse) => savedCourses.some((saved) => String(saved.id) === String(course.id));
 
+  // Get top 4 videos by views for the current topic
+  const topPopularVideos: PopularMiniCourse[] = youtubeCourses
+    .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
+    .slice(0, 4)
+    .map((course, index) => ({
+      id: index,
+      title: course.title,
+      author: course.author,
+      views: course.views ?? 0,
+      tag: course.tags?.[0] ?? "Tutorial",
+      videoId: course.videoId || String(course.id),
+    }));
+
+  // Use popular videos if available, otherwise use mock data
+  const displayPopularVideos = topPopularVideos.length > 0 ? topPopularVideos : popularMiniCourses;
+
   // Combine default topics with custom topics
   const allTopics = miniCoursesTopics.concat(customTopics);
 
@@ -485,7 +510,7 @@ export default function MiniCoursesPage() {
                 Popular This Week
               </h2>
               <div className="flex gap-4 flex-wrap">
-                {popularMiniCourses.map(c => <PopularCard key={c.id} course={c} />)}
+                {displayPopularVideos.map(c => <PopularCard key={c.id} course={c} />)}
               </div>
             </section>
           </div>
