@@ -35,6 +35,15 @@ const toDiscussion = (post: DiscussionDocument) => ({
   updatedAt: post.updatedAt,
 });
 
+const sanitizeTags = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+
+  return (value as unknown[])
+    .filter((tag: unknown): tag is string => typeof tag === "string")
+    .map((tag: string) => tag.trim())
+    .filter(Boolean);
+};
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
@@ -121,10 +130,7 @@ export async function PATCH(
     }
 
     if (Array.isArray(body.tags)) {
-      updates.tags = body.tags
-        .filter((tag: unknown): tag is string => typeof tag === "string")
-        .map((tag) => tag.trim())
-        .filter(Boolean);
+      updates.tags = sanitizeTags(body.tags);
     }
 
     if (typeof body.votes === "number") {

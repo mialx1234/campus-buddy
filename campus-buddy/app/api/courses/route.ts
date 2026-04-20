@@ -6,6 +6,15 @@ import Post from "../../../models/postSchema";
 const normalizeCode = (value: string) =>
   value.toUpperCase().replace(/[-\s]+/g, " ").trim();
 
+const sanitizeProfessors = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+
+  return (value as unknown[])
+    .filter((professor: unknown): professor is string => typeof professor === "string")
+    .map((professor: string) => professor.trim())
+    .filter(Boolean);
+};
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code")?.trim();
@@ -109,15 +118,7 @@ export async function POST(request: Request) {
     const department = body.department?.trim() || "";
     const rating = typeof body.rating === "number" ? body.rating : 0;
 
-    const professors = Array.isArray(body.professors)
-      ? body.professors
-          .filter(
-            (professor: unknown): professor is string =>
-              typeof professor === "string"
-          )
-          .map((professor) => professor.trim())
-          .filter(Boolean)
-      : [];
+    const professors = sanitizeProfessors(body.professors);
 
     if (!code || !title) {
       return NextResponse.json(
@@ -203,13 +204,7 @@ export async function PATCH(request: Request) {
     }
 
     if (Array.isArray(body.professors)) {
-      updates.professors = body.professors
-        .filter(
-          (professor: unknown): professor is string =>
-            typeof professor === "string"
-        )
-        .map((professor) => professor.trim())
-        .filter(Boolean);
+      updates.professors = sanitizeProfessors(body.professors);
     }
 
     await connectMongoDB();

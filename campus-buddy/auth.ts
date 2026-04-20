@@ -5,6 +5,10 @@ import User from "@/models/userSchema";
 import bcrypt from "bcryptjs";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret:
+    process.env.AUTH_SECRET ??
+    process.env.NEXTAUTH_SECRET ??
+    process.env.BETTER_AUTH_SECRET,
   session: { strategy: "jwt" },
   pages: {
     signIn: "/login",

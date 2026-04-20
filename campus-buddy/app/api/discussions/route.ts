@@ -37,6 +37,15 @@ const toDiscussion = (post: DiscussionDocument) => ({
   updatedAt: post.updatedAt,
 });
 
+const sanitizeTags = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+
+  return (value as unknown[])
+    .filter((tag: unknown): tag is string => typeof tag === "string")
+    .map((tag: string) => tag.trim())
+    .filter(Boolean);
+};
+
 export async function GET(request: Request) {
   try {
     await connectMongoDB();
@@ -105,12 +114,7 @@ export async function POST(request: Request) {
     const title = body.title?.trim();
     const content = (body.content ?? body.description)?.trim();
     const courseCode = (body.courseCode ?? body.relatedCourse)?.trim();
-    const tags = Array.isArray(body.tags)
-      ? body.tags
-          .filter((tag: unknown): tag is string => typeof tag === "string")
-          .map((tag) => tag.trim())
-          .filter(Boolean)
-      : [];
+    const tags = sanitizeTags(body.tags);
 
     if (!title || !content || !courseCode) {
       return NextResponse.json(
@@ -124,13 +128,17 @@ export async function POST(request: Request) {
 
     await connectMongoDB();
 
+    const authorId =
+      typeof sessionUser.id === "string" &&
+      mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
+        : undefined;
+
     const post = await Post.create({
       title,
       content,
       authorName: sessionUser.name ?? "Unknown User",
-      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
-        ? sessionUser.id
-        : undefined,
+      author: authorId,
       courseCode: normalizeCode(courseCode),
       course: mongoose.Types.ObjectId.isValid(body.courseId)
         ? body.courseId

@@ -102,12 +102,16 @@ export async function POST(
       );
     }
 
+    const authorId =
+      typeof sessionUser.id === "string" &&
+      mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
+        : undefined;
+
     const comment = await Comment.create({
       postId: id,
       authorName: sessionUser.name ?? "Unknown User",
-      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
-        ? sessionUser.id
-        : undefined,
+      author: authorId,
       body: commentBody,
     });
 
