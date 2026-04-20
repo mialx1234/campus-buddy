@@ -1,15 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Navbar from "../components/Navbar";
 import Link from "next/link";
-import { useAuth } from "../AuthProvider";
 
 export default function SignupPage() {
   const router = useRouter();
-  const { login } = useAuth();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,16 +40,21 @@ export default function SignupPage() {
         return;
       }
 
-      login();
-      localStorage.setItem("userId", data.user.id);
-      localStorage.setItem("username", data.user.username);
-      localStorage.setItem("email", data.user.email);
-      localStorage.setItem("bio", data.user.bio ?? "");
-      localStorage.setItem("major", data.user.major ?? "");
-      localStorage.setItem("followedCourses", JSON.stringify(data.user.followedCourses ?? []));
+      const loginResult = await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
+      });
+
+      if (loginResult?.error) {
+        setError("Account created, but automatic login failed. Please log in.");
+        router.push("/login");
+        return;
+      }
 
       router.push("/profile");
-    } catch (err) {
+      router.refresh();
+    } catch {
       setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
@@ -127,7 +131,9 @@ export default function SignupPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-gray-700">Email Address</label>
+                <label className="mb-1 block text-gray-700">
+                  Email Address
+                </label>
                 <input
                   type="email"
                   value={email}

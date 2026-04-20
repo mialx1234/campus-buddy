@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import Navbar from "../../components/Navbar";
-import { useAuth } from "../../AuthProvider";
 import { useParams } from "next/navigation";
 import Footer from "../../components/Footer";
 
@@ -54,7 +54,9 @@ const formatTimeAgo = (dateValue?: string) => {
 };
 
 export default function DiscussionDetailPage() {
-  const { isLoggedIn } = useAuth();
+  const { data: session, status } = useSession();
+  const isLoggedIn = status === "authenticated";
+
   const params = useParams();
   const discussionId = decodeURIComponent(params.discussionId as string);
 
@@ -75,8 +77,7 @@ export default function DiscussionDetailPage() {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editedCommentText, setEditedCommentText] = useState("");
 
-  const currentUsername =
-    typeof window !== "undefined" ? localStorage.getItem("username") || "" : "";
+  const currentUsername = session?.user?.name ?? "";
 
   useEffect(() => {
     const loadDiscussion = async () => {
@@ -147,10 +148,7 @@ export default function DiscussionDetailPage() {
     if (!trimmedComment) return;
 
     try {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("token") : null;
-
-      if (!token) {
+      if (!isLoggedIn) {
         setCommentError("You must be logged in to comment.");
         return;
       }
@@ -163,7 +161,6 @@ export default function DiscussionDetailPage() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             body: trimmedComment,
@@ -200,9 +197,7 @@ export default function DiscussionDetailPage() {
 
   const handleDeleteComment = async (commentId: string) => {
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
+      if (!isLoggedIn) {
         setCommentError("You must be logged in to delete a comment.");
         return;
       }
@@ -211,9 +206,6 @@ export default function DiscussionDetailPage() {
         `/api/discussions/${discussionId}/comments/${commentId}`,
         {
           method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         }
       );
 
@@ -239,9 +231,7 @@ export default function DiscussionDetailPage() {
     }
 
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
+      if (!isLoggedIn) {
         setCommentError("You must be logged in to edit a comment.");
         return;
       }
@@ -252,7 +242,6 @@ export default function DiscussionDetailPage() {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             body: trimmed,
@@ -308,9 +297,7 @@ export default function DiscussionDetailPage() {
     }
 
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
+      if (!isLoggedIn) {
         setDiscussionActionError(
           "You must be logged in to edit this discussion."
         );
@@ -324,7 +311,6 @@ export default function DiscussionDetailPage() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           title: trimmedTitle,
@@ -362,9 +348,7 @@ export default function DiscussionDetailPage() {
 
   const handleDeleteDiscussion = async () => {
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
+      if (!isLoggedIn) {
         setDiscussionActionError(
           "You must be logged in to delete this discussion."
         );
@@ -373,9 +357,6 @@ export default function DiscussionDetailPage() {
 
       const res = await fetch(`/api/discussions/${discussionId}`, {
         method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
 
       const data = await res.json().catch(() => null);

@@ -5,23 +5,23 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import Image from "next/image";
 import { Menu, X } from "lucide-react";
-import { useAuth } from "../AuthProvider";
+import { useSession, signOut } from "next-auth/react";
 
 const Navbar = () => {
   const [searchText, setSearchText] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [username, setUsername] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const router = useRouter();
   const pathname = usePathname();
-  const { isLoggedIn, logout } = useAuth();
+  const { data: session, status } = useSession();
+
+  const isLoggedIn = status === "authenticated";
+  const username = session?.user?.name ?? "";
 
   useEffect(() => {
     setMounted(true);
-    const storedUsername = localStorage.getItem("username") || "";
-    setUsername(storedUsername);
   }, []);
 
   useEffect(() => {
@@ -32,15 +32,16 @@ const Navbar = () => {
     router.push("/login");
   };
 
-  const handleLogout = () => {
-    logout();
-    router.push("/");
+  const handleLogout = async () => {
+    await signOut({ callbackUrl: "/" });
   };
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = searchText.trim();
-    router.push(trimmed ? `/courses?search=${encodeURIComponent(trimmed)}` : "/courses");
+    router.push(
+      trimmed ? `/search?query=${encodeURIComponent(trimmed)}` : "/search"
+    );
     setIsMobileMenuOpen(false);
   };
 
@@ -68,36 +69,6 @@ const Navbar = () => {
           </span>
         </Link>
 
-      <div className="max-w-2xl flex-grow px-12">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const trimmed = searchText.trim();
-
-            router.push(
-              trimmed
-                ? `/search?query=${encodeURIComponent(trimmed)}`
-                : "/search"
-            );
-          }}
-        >
-          <div
-            className={`relative rounded-xl border transition-all duration-200 ${
-              isSearchFocused ? "border-gray-400" : "border-transparent"
-            }`}
-          >
-            <input
-              type="text"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => setIsSearchFocused(false)}
-              className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
-              placeholder="Search courses, professors, topics..."
-            />
-          </div>
-        </form>
-      </div>
         <div className="hidden flex-1 items-center justify-center px-8 lg:flex">
           <form onSubmit={handleSearchSubmit} className="w-full max-w-2xl">
             <div
@@ -185,7 +156,11 @@ const Navbar = () => {
           className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 text-[#374151] transition hover:bg-gray-50 lg:hidden"
           aria-label="Toggle menu"
         >
-          {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {isMobileMenuOpen ? (
+            <X className="h-5 w-5" />
+          ) : (
+            <Menu className="h-5 w-5" />
+          )}
         </button>
       </div>
 

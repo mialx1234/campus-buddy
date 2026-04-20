@@ -1,14 +1,47 @@
 import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import User from "@/models/userSchema";
 
 export async function PUT(request: Request) {
   try {
-    const { userId, username, email, bio, major, currentPassword, newPassword, followedCourses } = await request.json();
+    const session = await auth();
 
-    if (!userId || !username || !email) {
+    if (!session?.user) {
       return NextResponse.json(
-        { message: "User ID, username, and email are required." },
+        { message: "Unauthorized." },
+        { status: 401 }
+      );
+    }
+
+    const sessionUser = session.user as {
+      id?: string;
+      email?: string;
+      name?: string;
+    };
+
+    if (!sessionUser.id) {
+      return NextResponse.json(
+        { message: "User session is missing an id." },
+        { status: 401 }
+      );
+    }
+
+    const {
+      username,
+      email,
+      bio,
+      major,
+      currentPassword,
+      newPassword,
+      followedCourses,
+    } = await request.json();
+
+    if (!username || !email) {
+      return NextResponse.json(
+        { message: "Username and email are required." },
         { status: 400 }
       );
     }
@@ -33,7 +66,7 @@ export async function PUT(request: Request) {
 
     await connectMongoDB();
 
-    const user = await User.findById(userId);
+    const user = await User.findById(sessionUser.id);
     if (!user) {
       return NextResponse.json(
         { message: "User not found." },
@@ -41,9 +74,12 @@ export async function PUT(request: Request) {
       );
     }
 
+    const normalizedUsername = username.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
     const existingUser = await User.findOne({
-      $or: [{ username }, { email }],
-      _id: { $ne: userId },
+      $or: [{ username: normalizedUsername }, { email: normalizedEmail }],
+      _id: { $ne: sessionUser.id },
     });
 
     if (existingUser) {
@@ -61,22 +97,28 @@ export async function PUT(request: Request) {
         );
       }
 
-      if (user.password !== currentPassword) {
+      const passwordMatches = await bcrypt.compare(currentPassword, user.password);
+
+      if (!passwordMatches) {
         return NextResponse.json(
           { message: "Current password is incorrect." },
           { status: 401 }
         );
       }
 
-      user.password = newPassword;
+      user.password = await bcrypt.hash(newPassword, 10);
     }
 
-    user.username = username;
-    user.email = email;
+    user.username = normalizedUsername;
+    user.email = normalizedEmail;
     user.bio = bio ?? user.bio;
     user.major = major ?? user.major;
+
     if (Array.isArray(followedCourses)) {
-      user.followedCourses = followedCourses;
+      user.followedCourses = followedCourses.map((course) => ({
+        code: course.code.trim().toUpperCase().replace(/[-\s]+/g, " ").trim(),
+        name: course.name.trim(),
+      }));
     }
 
     await user.save();
@@ -85,7 +127,7 @@ export async function PUT(request: Request) {
       {
         message: "Profile updated successfully.",
         user: {
-          id: user._id,
+          id: String(user._id),
           username: user.username,
           email: user.email,
           bio: user.bio,

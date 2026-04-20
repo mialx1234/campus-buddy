@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import ProfessorReview from "@/models/professorReviewSchema";
-import { getUserFromRequest } from "@/lib/auth";
 
 const normalizeCode = (value: string) =>
   value.toUpperCase().replace(/[-\s]+/g, " ").trim();
+
 const escapeRegex = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -47,14 +48,7 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url);
     const professorName = url.searchParams.get("professorName")?.trim();
-    const courseCode = url.searchParams.get("courseCode")?.trim();
-    const department = url.searchParams.get("department")?.trim();
-    const tag = url.searchParams.get("tag")?.trim();
     const search = url.searchParams.get("search")?.trim();
-    const limitParam = Number(url.searchParams.get("limit") ?? "50");
-    const limit = Number.isNaN(limitParam)
-      ? 50
-      : Math.max(1, Math.min(limitParam, 100));
 
     const query: Record<string, unknown> = {};
 
@@ -65,32 +59,15 @@ export async function GET(request: Request) {
       };
     }
 
-    if (courseCode) {
-      query.courseCode = normalizeCode(courseCode);
-    }
-
-    if (department) {
-      query.department = {
-        $regex: `^${escapeRegex(department)}$`,
-        $options: "i",
-      };
-    }
-
-    if (tag) {
-      query.tags = tag;
-    }
-
     if (search) {
       query.$or = [
         { reviewTitle: { $regex: search, $options: "i" } },
         { reviewText: { $regex: search, $options: "i" } },
-        { authorName: { $regex: search, $options: "i" } },
       ];
     }
 
     const reviews = await ProfessorReview.find(query)
       .sort({ createdAt: -1 })
-      .limit(limit)
       .lean();
 
     return NextResponse.json(reviews.map(toProfessorReview));
@@ -105,14 +82,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
+
+    const sessionUser = session.user as {
+      id?: string;
+      name?: string;
+    };
 
     const body = await request.json();
 
@@ -139,17 +121,14 @@ export async function POST(request: Request) {
       Number.isNaN(rating)
     ) {
       return NextResponse.json(
-        {
-          message:
-            "professorName, department, related course, reviewTitle, reviewText, and rating are required.",
-        },
+        { message: "All fields are required." },
         { status: 400 }
       );
     }
 
     if (rating < 1 || rating > 5) {
       return NextResponse.json(
-        { message: "rating must be between 1 and 5." },
+        { message: "Rating must be between 1 and 5." },
         { status: 400 }
       );
     }
@@ -160,18 +139,15 @@ export async function POST(request: Request) {
       professorName,
       department,
       courseCode: normalizeCode(courseCode),
-      course: mongoose.Types.ObjectId.isValid(body.courseId)
-        ? body.courseId
-        : undefined,
       reviewTitle,
       reviewText,
-      authorName: authUser.username,
-      author: mongoose.Types.ObjectId.isValid(authUser.id)
-        ? authUser.id
+      authorName: sessionUser.name ?? "Unknown User",
+      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
         : undefined,
       rating,
       tags,
-      likes: typeof body.likes === "number" ? body.likes : 0,
+      likes: 0,
     });
 
     return NextResponse.json(toProfessorReview(review.toObject()), {

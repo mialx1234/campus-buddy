@@ -1,22 +1,33 @@
 import { NextResponse } from "next/server";
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import User from "@/models/userSchema";
-import { getUserFromRequest } from "@/lib/auth";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
 
+    const sessionUser = session.user as {
+      id?: string;
+    };
+
+    if (!sessionUser.id) {
+      return NextResponse.json(
+        { message: "User session is missing an id." },
+        { status: 401 }
+      );
+    }
+
     await connectMongoDB();
 
-    const user = await User.findById(authUser.id).select(
+    const user = await User.findById(sessionUser.id).select(
       "_id username email bio major followedCourses role createdAt"
     );
 

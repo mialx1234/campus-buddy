@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "../components/Navbar";
@@ -42,21 +43,9 @@ type CourseOption = {
   title: string;
 };
 
-type MeResponse = {
-  user: {
-    id: string;
-    username: string;
-    email: string;
-    bio?: string;
-    major?: string;
-    followedCourses?: FollowedCourse[];
-    role?: string;
-    createdAt?: string;
-  };
-};
-
 export default function ProfilePage() {
   const router = useRouter();
+  const { data: session, status } = useSession();
 
   const [mounted, setMounted] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -104,26 +93,23 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const loadProfile = async () => {
+      if (!mounted) return;
+
+      if (status === "unauthenticated") {
+        router.push("/login");
+        return;
+      }
+
+      if (status !== "authenticated" || !session?.user) {
+        return;
+      }
+
       try {
-        const token = localStorage.getItem("token");
-
-        if (!token) {
-          router.push("/login");
-          return;
-        }
-
-        const response = await fetch("/api/auth/me", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        const data: MeResponse = await response.json();
+        const response = await fetch("/api/auth/me");
+        const data = await response.json();
 
         if (!response.ok || !data?.user) {
-          setProfileError(data && "user" in data ? "" : "Failed to load profile.");
-          router.push("/login");
+          setProfileError(data?.message || "Failed to load profile.");
           return;
         }
 
@@ -133,8 +119,6 @@ export default function ProfilePage() {
         setBio(data.user.bio ?? "");
         setMajor(data.user.major ?? "");
         setFollowedCourses(data.user.followedCourses ?? []);
-
-        localStorage.setItem("userId", data.user.id);
 
         if (data.user.createdAt) {
           setJoinedAt(
@@ -151,24 +135,17 @@ export default function ProfilePage() {
       }
     };
 
-    if (mounted) {
-      void loadProfile();
-    }
-  }, [mounted, router]);
+    void loadProfile();
+  }, [mounted, status, session, router]);
 
   useEffect(() => {
     const loadCommentCount = async () => {
       try {
-        const token = localStorage.getItem("token");
-        const currentUsername = localStorage.getItem("username");
+        const currentUsername = session?.user?.name;
 
-        if (!token || !currentUsername) return;
+        if (!currentUsername) return;
 
-        const discussionsResponse = await fetch("/api/discussions", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const discussionsResponse = await fetch("/api/discussions");
 
         if (!discussionsResponse.ok) return;
 
@@ -204,37 +181,29 @@ export default function ProfilePage() {
       }
     };
 
-    if (mounted) {
+    if (mounted && status === "authenticated") {
       void loadCommentCount();
     }
-  }, [mounted]);
+  }, [mounted, status, session]);
 
   useEffect(() => {
     const loadPosts = async () => {
       try {
-        const token = localStorage.getItem("token");
-        if (!token) return;
-
-        const response = await fetch("/api/discussions", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
+        const response = await fetch("/api/discussions");
         const data = await response.json();
 
-        if (!response.ok) return;
+        if (!response.ok || !Array.isArray(data)) return;
 
-        const username = localStorage.getItem("username");
+        const currentUsername = session?.user?.name;
 
         const userPosts = data
-          .filter((post: any) => post.author === username)
+          .filter((post: any) => post.author === currentUsername)
           .map((post: any) => ({
             id: post.id,
             title: post.title,
             description: post.description,
             author: post.author,
-            timeAgo: "Recently", // optional: improve later
+            timeAgo: "Recently",
             commentCount: post.comments,
             votes: post.votes,
             tags: post.tags,
@@ -246,10 +215,10 @@ export default function ProfilePage() {
       }
     };
 
-    if (mounted) {
+    if (mounted && status === "authenticated") {
       void loadPosts();
     }
-  }, [mounted]);
+  }, [mounted, status, session]);
 
   useEffect(() => {
     const loadCourseSuggestions = async () => {
@@ -414,6 +383,7 @@ export default function ProfilePage() {
         setFollowedCourses(data.user.followedCourses);
       }
     } catch {
+      // ignore
     }
   };
 
@@ -475,7 +445,7 @@ export default function ProfilePage() {
     router.push(`/mini-courses?search=${encodeURIComponent(course.title)}`);
   };
 
-  if (!mounted || loadingProfile) {
+  if (!mounted || status === "loading" || loadingProfile) {
     return (
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />

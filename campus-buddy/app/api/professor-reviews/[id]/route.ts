@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import ProfessorReview from "@/models/professorReviewSchema";
 
@@ -19,8 +20,6 @@ type ProfessorReviewDocument = {
   updatedAt?: string;
 };
 
-const normalizeCode = (value: string) => value.toUpperCase().replace(/[-\s]+/g, " ").trim();
-
 const toProfessorReview = (review: ProfessorReviewDocument) => ({
   id: String(review._id),
   professorName: review.professorName,
@@ -37,43 +36,26 @@ const toProfessorReview = (review: ProfessorReviewDocument) => ({
   updatedAt: review.updatedAt,
 });
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await context.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid review id." }, { status: 400 });
-    }
-
-    await connectMongoDB();
-    const review = await ProfessorReview.findById(id).lean();
-
-    if (!review) {
-      return NextResponse.json({ message: "Review not found." }, { status: 404 });
-    }
-
-    return NextResponse.json(toProfessorReview(review));
-  } catch (error) {
-    console.error("Failed to fetch professor review:", error);
-    return NextResponse.json({ message: "Failed to fetch professor review." }, { status: 500 });
-  }
-}
-
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid review id." }, { status: 400 });
+    const session = await auth();
+
+    if (!session?.user) {
+      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
 
-    const requester = request.headers.get("x-username")?.trim();
-    if (!requester) {
-      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    const sessionUser = session.user as { id?: string };
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { message: "Invalid review id." },
+        { status: 400 }
+      );
     }
 
     const body = await request.json();
@@ -82,7 +64,10 @@ export async function PATCH(
     if (typeof body.reviewTitle === "string") {
       const reviewTitle = body.reviewTitle.trim();
       if (!reviewTitle) {
-        return NextResponse.json({ message: "Review title cannot be empty." }, { status: 400 });
+        return NextResponse.json(
+          { message: "Review title cannot be empty." },
+          { status: 400 }
+        );
       }
       updates.reviewTitle = reviewTitle;
     }
@@ -90,18 +75,20 @@ export async function PATCH(
     if (typeof body.reviewText === "string") {
       const reviewText = body.reviewText.trim();
       if (!reviewText) {
-        return NextResponse.json({ message: "Review text cannot be empty." }, { status: 400 });
+        return NextResponse.json(
+          { message: "Review text cannot be empty." },
+          { status: 400 }
+        );
       }
       updates.reviewText = reviewText;
     }
 
-    if (typeof body.courseCode === "string" && body.courseCode.trim()) {
-      updates.courseCode = normalizeCode(body.courseCode.trim());
-    }
-
     if (typeof body.rating === "number") {
       if (body.rating < 1 || body.rating > 5) {
-        return NextResponse.json({ message: "Rating must be between 1 and 5." }, { status: 400 });
+        return NextResponse.json(
+          { message: "Rating must be between 1 and 5." },
+          { status: 400 }
+        );
       }
       updates.rating = body.rating;
     }
@@ -115,57 +102,66 @@ export async function PATCH(
 
     await connectMongoDB();
 
-    const existing = await ProfessorReview.findById(id).lean();
+    const existing = await ProfessorReview.findById(id);
     if (!existing) {
-      return NextResponse.json({ message: "Review not found." }, { status: 404 });
-    }
-
-    if (String(existing.authorName ?? "").trim() !== requester) {
       return NextResponse.json(
-        { message: "You can only edit your own review." },
-        { status: 403 }
+        { message: "Review not found." },
+        { status: 404 }
       );
     }
 
-    const updated = await ProfessorReview.findByIdAndUpdate(id, updates, { new: true }).lean();
-    if (!updated) {
-      return NextResponse.json({ message: "Review not found." }, { status: 404 });
+    if (existing.author?.toString() !== sessionUser.id) {
+      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
+
+    const updated = await ProfessorReview.findByIdAndUpdate(id, updates, {
+      new: true,
+    }).lean();
 
     return NextResponse.json(toProfessorReview(updated));
   } catch (error) {
     console.error("Failed to update professor review:", error);
-    return NextResponse.json({ message: "Failed to update professor review." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to update professor review." },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await context.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid review id." }, { status: 400 });
+    const session = await auth();
+
+    if (!session?.user) {
+      return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
 
-    const requester = request.headers.get("x-username")?.trim();
-    if (!requester) {
-      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    const sessionUser = session.user as { id?: string };
+
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { message: "Invalid review id." },
+        { status: 400 }
+      );
     }
 
     await connectMongoDB();
 
-    const existing = await ProfessorReview.findById(id).lean();
+    const existing = await ProfessorReview.findById(id);
     if (!existing) {
-      return NextResponse.json({ message: "Review not found." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Review not found." },
+        { status: 404 }
+      );
     }
 
-    if (String(existing.authorName ?? "").trim() !== requester) {
-      return NextResponse.json(
-        { message: "You can only delete your own review." },
-        { status: 403 }
-      );
+    if (existing.author?.toString() !== sessionUser.id) {
+      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
     await ProfessorReview.findByIdAndDelete(id);
@@ -173,6 +169,9 @@ export async function DELETE(
     return NextResponse.json({ message: "Review deleted." });
   } catch (error) {
     console.error("Failed to delete professor review:", error);
-    return NextResponse.json({ message: "Failed to delete professor review." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to delete professor review." },
+      { status: 500 }
+    );
   }
 }

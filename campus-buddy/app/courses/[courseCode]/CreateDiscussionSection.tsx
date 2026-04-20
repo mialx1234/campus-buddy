@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "../../AuthProvider";
+import { useSession } from "next-auth/react";
 
 export default function CreateDiscussionSection({
   courseCode,
@@ -11,7 +11,9 @@ export default function CreateDiscussionSection({
   courseCode: string;
 }) {
   const router = useRouter();
-  const { isLoggedIn } = useAuth();
+  const { status } = useSession();
+
+  const isLoggedIn = status === "authenticated";
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -25,26 +27,10 @@ export default function CreateDiscussionSection({
     setError("");
 
     try {
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("token")
-          : null;
-
-      console.log("token being sent:", token);
-
-      if (!token) {
-        setError("You must be logged in to create a discussion.");
-        return;
-      }
-
-      console.log("CreateDiscussionSection submit fired");
-      console.log("token in CreateDiscussionSection:", token);
-
       const response = await fetch("/api/discussions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           title,

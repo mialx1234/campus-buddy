@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Navbar from "../components/Navbar";
 import Link from "next/link";
-import { useAuth } from "../AuthProvider";
+import { signIn } from "next-auth/react";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
@@ -22,33 +22,16 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email,
-          password,
-        }),
+      const result = await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.message || "Something went wrong. Please try again.");
+      if (result?.error) {
+        setError("Invalid email or password.");
         return;
       }
-
-      localStorage.setItem("token", data.token);
-
-      login();
-      localStorage.setItem("userId", data.user.id);
-      localStorage.setItem("username", data.user.username);
-      localStorage.setItem("email", data.user.email);
-      localStorage.setItem("bio", data.user.bio ?? "");
-      localStorage.setItem("major", data.user.major ?? "");
-      localStorage.setItem("followedCourses", JSON.stringify(data.user.followedCourses ?? []));
 
       if (remember) {
         localStorage.setItem("rememberedEmail", email);
@@ -57,7 +40,8 @@ export default function LoginPage() {
       }
 
       router.push("/profile");
-    } catch (err) {
+      router.refresh();
+    } catch {
       setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);

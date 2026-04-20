@@ -6,7 +6,7 @@ import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import ReviewCard from "../../components/ReviewCard";
 import { useParams } from "next/navigation";
-import { useAuth } from "../../AuthProvider";
+import { useSession } from "next-auth/react";
 import LeaveReviewSection from "./LeaveReviewSection";
 
 type ProfessorSummary = {
@@ -55,7 +55,9 @@ const toTitleCase = (value: string) =>
     .join(" ");
 
 export default function ProfessorPage() {
-  const { isLoggedIn } = useAuth();
+  const { data: session, status } = useSession();
+  const isLoggedIn = status === "authenticated";
+
   const params = useParams();
   const professorName = decodeURIComponent(params.professorName as string);
 
@@ -66,10 +68,7 @@ export default function ProfessorPage() {
   const [summary, setSummary] = useState<ProfessorSummary | null>(null);
   const [reviews, setReviews] = useState<ProfessorReview[]>([]);
 
-  const currentUsername =
-    typeof window !== "undefined"
-      ? localStorage.getItem("username") || "You"
-      : "You";
+  const currentUsername = session?.user?.name ?? "";
 
   useEffect(() => {
     const loadProfessor = async () => {
@@ -79,7 +78,11 @@ export default function ProfessorPage() {
       try {
         const [summaryResponse, reviewsResponse] = await Promise.all([
           fetch(`/api/professors?search=${encodeURIComponent(professorName)}`),
-          fetch(`/api/professor-reviews?professorName=${encodeURIComponent(professorName)}&limit=100`),
+          fetch(
+            `/api/professor-reviews?professorName=${encodeURIComponent(
+              professorName
+            )}&limit=100`
+          ),
         ]);
 
         if (!summaryResponse.ok) {
@@ -108,7 +111,9 @@ export default function ProfessorPage() {
 
         if (reviewsResponse.ok) {
           const reviewsData = await reviewsResponse.json();
-          setReviews(Array.isArray(reviewsData) ? (reviewsData as ProfessorReview[]) : []);
+          setReviews(
+            Array.isArray(reviewsData) ? (reviewsData as ProfessorReview[]) : []
+          );
         } else {
           setReviews([]);
         }
@@ -128,30 +133,29 @@ export default function ProfessorPage() {
     void loadProfessor();
   }, [professorName]);
 
-    const handleReviewCreated = (newReview: ProfessorReview) => {
-      setReviews((prev) => [newReview, ...prev]);
+  const handleReviewCreated = (newReview: ProfessorReview) => {
+    setReviews((prev) => [newReview, ...prev]);
 
-      setSummary((prev) => {
-        if (!prev) return prev;
+    setSummary((prev) => {
+      if (!prev) return prev;
 
-        const previousCount = Number(prev.totalReviewCount ?? 0);
-        const previousAverage = Number(prev.averageRating ?? 0);
-        const nextCount = previousCount + 1;
-        const nextAverage =
-          nextCount === 0
-            ? newReview.rating
-            : (previousAverage * previousCount + newReview.rating) / nextCount;
+      const previousCount = Number(prev.totalReviewCount ?? 0);
+      const previousAverage = Number(prev.averageRating ?? 0);
+      const nextCount = previousCount + 1;
+      const nextAverage =
+        nextCount === 0
+          ? newReview.rating
+          : (previousAverage * previousCount + newReview.rating) / nextCount;
 
-        return {
-          ...prev,
-          totalReviewCount: nextCount,
-          averageRating: nextAverage,
-        };
-      });
+      return {
+        ...prev,
+        totalReviewCount: nextCount,
+        averageRating: nextAverage,
+      };
+    });
 
-      setCurrentPage(1);
-    };
-
+    setCurrentPage(1);
+  };
 
   const tagSummary = useMemo(() => {
     const tags = new Set<string>();
@@ -173,14 +177,19 @@ export default function ProfessorPage() {
     setCurrentPage(1);
   }, [selectedTag, reviews.length]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE)
+  );
   const paginatedReviews = filteredReviews.slice(
     (currentPage - 1) * REVIEWS_PER_PAGE,
     currentPage * REVIEWS_PER_PAGE
   );
 
   const displayName = summary?.professorName ?? professorName;
-  const coursesTaught = Array.isArray(summary?.coursesTaught) ? summary.coursesTaught : [];
+  const coursesTaught = Array.isArray(summary?.coursesTaught)
+    ? summary.coursesTaught
+    : [];
   const totalReviews = Number(summary?.totalReviewCount ?? reviews.length ?? 0);
   const averageRating = Number(summary?.averageRating ?? 0);
   const department = summary?.department ?? "";
@@ -194,14 +203,16 @@ export default function ProfessorPage() {
       tags: string[];
     }
   ) => {
-    const response = await fetch(`/api/professor-reviews/${encodeURIComponent(reviewId)}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        "x-username": currentUsername,
-      },
-      body: JSON.stringify(payload),
-    });
+    const response = await fetch(
+      `/api/professor-reviews/${encodeURIComponent(reviewId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }
+    );
 
     const data = await response.json();
     if (!response.ok) {
@@ -210,18 +221,20 @@ export default function ProfessorPage() {
 
     setReviews((prev) =>
       prev.map((review) =>
-        review.id === reviewId ? ({ ...review, ...(data as ProfessorReview) } as ProfessorReview) : review
+        review.id === reviewId
+          ? ({ ...review, ...(data as ProfessorReview) } as ProfessorReview)
+          : review
       )
     );
   };
 
   const handleDeleteReview = async (reviewId: string) => {
-    const response = await fetch(`/api/professor-reviews/${encodeURIComponent(reviewId)}`, {
-      method: "DELETE",
-      headers: {
-        "x-username": currentUsername,
-      },
-    });
+    const response = await fetch(
+      `/api/professor-reviews/${encodeURIComponent(reviewId)}`,
+      {
+        method: "DELETE",
+      }
+    );
 
     const data = await response.json();
     if (!response.ok) {
@@ -236,7 +249,9 @@ export default function ProfessorPage() {
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Loading professor...</h1>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Loading professor...
+          </h1>
         </main>
         <Footer />
       </div>
@@ -248,7 +263,9 @@ export default function ProfessorPage() {
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Professor not found</h1>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Professor not found
+          </h1>
           <p className="mt-3 text-slate-600">
             {loadError || "We couldn&apos;t find this professor in the database."}
           </p>
@@ -281,15 +298,21 @@ export default function ProfessorPage() {
             <p className="text-sm font-semibold uppercase tracking-wide text-[#BA0C2F]">
               {department || "Professor Profile"}
             </p>
-            <h1 className="mt-2 text-4xl font-bold text-slate-900">{displayName}</h1>
+            <h1 className="mt-2 text-4xl font-bold text-slate-900">
+              {displayName}
+            </h1>
             <p className="mt-6 max-w-4xl leading-8 text-slate-700">
               Live reviews and rating metrics loaded from CampusBuddy database.
             </p>
 
             <div className="mt-8">
-              <h2 className="mb-4 text-xl font-bold text-slate-900">Courses Taught</h2>
+              <h2 className="mb-4 text-xl font-bold text-slate-900">
+                Courses Taught
+              </h2>
               {coursesTaught.length === 0 ? (
-                <p className="text-sm text-slate-500">No course mappings found yet.</p>
+                <p className="text-sm text-slate-500">
+                  No course mappings found yet.
+                </p>
               ) : (
                 <div className="flex flex-wrap gap-3">
                   {coursesTaught.map((course) => (
@@ -314,9 +337,13 @@ export default function ProfessorPage() {
               <p className="text-6xl font-extrabold text-[#BA0C2F]">
                 {averageRating.toFixed(2)}
               </p>
-              <span className="pb-1 text-lg font-medium text-slate-400">/5.00</span>
+              <span className="pb-1 text-lg font-medium text-slate-400">
+                /5.00
+              </span>
             </div>
-            <p className="mt-3 text-sm text-slate-600">Based on {totalReviews} reviews</p>
+            <p className="mt-3 text-sm text-slate-600">
+              Based on {totalReviews} reviews
+            </p>
           </div>
         </section>
 
@@ -329,7 +356,9 @@ export default function ProfessorPage() {
 
         <section className="mt-8 rounded-3xl bg-white p-8 shadow-sm">
           <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <h2 className="text-2xl font-bold text-slate-900">Student Reviews</h2>
+            <h2 className="text-2xl font-bold text-slate-900">
+              Student Reviews
+            </h2>
 
             <div className="flex flex-wrap gap-2">
               <button
@@ -375,7 +404,10 @@ export default function ProfessorPage() {
                   tags={Array.isArray(review.tags) ? review.tags : []}
                   initialLikes={Number(review.likes ?? 0)}
                   canReply={isLoggedIn}
-                  canManage={isLoggedIn && review.author.trim() === currentUsername.trim()}
+                  canManage={
+                    isLoggedIn &&
+                    review.author.trim() === currentUsername.trim()
+                  }
                   onSaveEdit={(payload) => handleSaveReview(review.id, payload)}
                   onDelete={() => handleDeleteReview(review.id)}
                 />
@@ -400,24 +432,28 @@ export default function ProfessorPage() {
                 Previous
               </button>
 
-              {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  onClick={() => setCurrentPage(page)}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                    currentPage === page
-                      ? "bg-[#BA0C2F] text-white"
-                      : "border border-slate-300 text-slate-700 hover:border-[#BA0C2F] hover:text-[#BA0C2F]"
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
+              {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                (page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => setCurrentPage(page)}
+                    className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                      currentPage === page
+                        ? "bg-[#BA0C2F] text-white"
+                        : "border border-slate-300 text-slate-700 hover:border-[#BA0C2F] hover:text-[#BA0C2F]"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              )}
 
               <button
                 type="button"
-                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                onClick={() =>
+                  setCurrentPage((prev) => Math.min(prev + 1, totalPages))
+                }
                 disabled={currentPage === totalPages}
                 className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#BA0C2F] hover:text-[#BA0C2F] disabled:cursor-not-allowed disabled:opacity-50"
               >

@@ -1,24 +1,26 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import Comment from "@/models/commentSchema";
 import Post from "@/models/postSchema";
-import { getUserFromRequest } from "@/lib/auth";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; commentId: string }> }
 ) {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
+
+    const sessionUser = session.user as { id?: string };
 
     const { id, commentId } = await context.params;
 
@@ -53,7 +55,7 @@ export async function PATCH(
       );
     }
 
-    if (existing.author?.toString() !== authUser.id) {
+    if (existing.author?.toString() !== sessionUser.id) {
       return NextResponse.json(
         { message: "Forbidden." },
         { status: 403 }
@@ -86,14 +88,16 @@ export async function DELETE(
   context: { params: Promise<{ id: string; commentId: string }> }
 ) {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
+
+    const sessionUser = session.user as { id?: string };
 
     const { id, commentId } = await context.params;
 
@@ -117,7 +121,7 @@ export async function DELETE(
       );
     }
 
-    if (existing.author?.toString() !== authUser.id) {
+    if (existing.author?.toString() !== sessionUser.id) {
       return NextResponse.json(
         { message: "Forbidden." },
         { status: 403 }
