@@ -7,7 +7,6 @@ import Link from "next/link";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import DiscussionCard from "../components/DiscussionCard";
-import { miniCourses } from "../mockData";
 
 type Post = {
   id: string;
@@ -18,6 +17,20 @@ type Post = {
   commentCount: number;
   votes: number;
   tags: string[];
+};
+
+type DiscussionApiItem = {
+  id: string;
+  title: string;
+  description?: string;
+  content?: string;
+  author: string;
+  timeDate?: string;
+  createdAt?: string;
+  comments?: number;
+  votes?: number;
+  likes?: number;
+  tags?: string[];
 };
 
 type MiniCourse = {
@@ -43,19 +56,20 @@ type CourseOption = {
   title: string;
 };
 
-const initialPosts: Post[] = [
-  {
-    id: "csci-1302-project-idea",
-    title: "Project idea for software development",
-    description:
-      "Does anyone have a good project idea for CSCI 1302 that uses APIs?",
-    author: "CampusBuddy User",
-    timeAgo: "1 hour ago",
-    commentCount: 4,
-    votes: 8,
-    tags: ["CSCI 1302", "Projects", "APIs"],
-  },
-];
+const formatTimeAgo = (dateValue?: string) => {
+  if (!dateValue) return "Just now";
+  const timestamp = new Date(dateValue).getTime();
+  if (Number.isNaN(timestamp)) return "Just now";
+
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return "Just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -78,6 +92,7 @@ export default function ProfilePage() {
   const [followCourseError, setFollowCourseError] = useState("");
   const [courseSuggestions, setCourseSuggestions] = useState<CourseOption[]>([]);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [postsLoading, setPostsLoading] = useState(true);
 
   const [followedCourses, setFollowedCourses] = useState<FollowedCourse[]>(() => {
     if (typeof window === "undefined") return [];
@@ -100,7 +115,7 @@ export default function ProfilePage() {
     }
   });
 
-  const [posts, setPosts] = useState<Post[]>(initialPosts);
+  const [posts, setPosts] = useState<Post[]>([]);
 
   useEffect(() => {
     setMounted(true);
@@ -121,12 +136,6 @@ export default function ProfilePage() {
     if (storedUsername) {
       setUsername(storedUsername);
       setCurrentUsername(storedUsername);
-      setPosts((prev) =>
-        prev.map((post) => ({
-          ...post,
-          author: storedUsername,
-        }))
-      );
     }
     if (storedEmail) setEmail(storedEmail);
     if (storedId) setUserId(storedId);
@@ -164,6 +173,53 @@ export default function ProfilePage() {
   useEffect(() => {
     localStorage.setItem("followedCourses", JSON.stringify(followedCourses));
   }, [followedCourses]);
+
+  useEffect(() => {
+    const loadMyPosts = async () => {
+      if (!currentUsername || currentUsername === "You") {
+        setPosts([]);
+        setPostsLoading(false);
+        return;
+      }
+
+      setPostsLoading(true);
+
+      try {
+        const response = await fetch("/api/discussions?limit=1000");
+        if (!response.ok) {
+          setPosts([]);
+          return;
+        }
+
+        const data = await response.json();
+        const mapped: Post[] = Array.isArray(data)
+          ? (data as DiscussionApiItem[])
+              .filter(
+                (discussion) =>
+                  String(discussion.author ?? "").trim() === currentUsername.trim()
+              )
+              .map((discussion) => ({
+                id: String(discussion.id),
+                title: discussion.title,
+                description: discussion.description ?? discussion.content ?? "",
+                author: discussion.author,
+                timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
+                commentCount: discussion.comments ?? 0,
+                votes: discussion.votes ?? discussion.likes ?? 0,
+                tags: Array.isArray(discussion.tags) ? discussion.tags : [],
+              }))
+          : [];
+
+        setPosts(mapped);
+      } catch {
+        setPosts([]);
+      } finally {
+        setPostsLoading(false);
+      }
+    };
+
+    void loadMyPosts();
+  }, [currentUsername]);
 
   const handleStartProfileEdit = () => {
     if (!userId) {
@@ -291,26 +347,6 @@ export default function ProfilePage() {
     }
 
     void fetchCourseByCode(normalizedCode);
-  };
-
-  const handleCreateDiscussion = (
-    courseCode: string,
-    title: string,
-    description: string
-  ) => {
-    const newId = `${courseCode.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}`;
-    const newDiscussion: Post = {
-      id: newId,
-      title,
-      description,
-      author: currentUsername,
-      timeAgo: "Just now",
-      commentCount: 0,
-      votes: 0,
-      tags: [courseCode],
-    };
-
-    setPosts((prev) => [newDiscussion, ...prev]);
   };
 
   const handleRemoveSavedCourse = (courseId: string | number) => {
@@ -634,22 +670,32 @@ export default function ProfilePage() {
 
             <div className="space-y-5 transition-all duration-200 ease-in-out">
               {activeTab === "posts" &&
-                posts.map((post) => (
-                  <Link
-                    key={post.id}
-                    href={`/discussions/${encodeURIComponent(post.id)}`}
-                    className="block"
-                  >
-                    <DiscussionCard
-                      title={post.title}
-                      description={post.description}
-                      author={post.author}
-                      timeAgo={post.timeAgo}
-                      commentCount={post.commentCount}
-                      votes={post.votes}
-                      tags={post.tags}
-                    />
-                  </Link>
+                (postsLoading ? (
+                  <div className="rounded-2xl bg-white p-6 text-gray-500">
+                    Loading your discussions...
+                  </div>
+                ) : posts.length === 0 ? (
+                  <div className="rounded-2xl bg-white p-6 text-gray-500">
+                    You haven’t posted any discussions yet.
+                  </div>
+                ) : (
+                  posts.map((post) => (
+                    <Link
+                      key={post.id}
+                      href={`/discussions/${encodeURIComponent(post.id)}`}
+                      className="block"
+                    >
+                      <DiscussionCard
+                        title={post.title}
+                        description={post.description}
+                        author={post.author}
+                        timeAgo={post.timeAgo}
+                        commentCount={post.commentCount}
+                        votes={post.votes}
+                        tags={post.tags}
+                      />
+                    </Link>
+                  ))
                 ))}
 
               {activeTab === "saved" &&
