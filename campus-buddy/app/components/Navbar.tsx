@@ -47,46 +47,11 @@ const Navbar = () => {
   if (!mounted) return null;
 
   return (
-<<<<<<< HEAD
-    <nav className="flex min-h-[80px] items-center justify-between border-b border-gray-100 bg-white px-13 py-4">
-      <Link
-        href="/"
-        className="group flex items-center gap-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
-      >
-        <div className="h-16 w-16 overflow-hidden rounded-xl shadow-sm transition-all duration-200 group-hover:shadow-md">
-          <Image
-            src="/images/logo.svg"
-            alt="CampusBuddy Logo"
-            width={64}
-            height={64}
-            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-          />
-        </div>
-
-        <span className="cursor-pointer text-2xl font-extrabold tracking-tight text-[#1a1a1a] transition-colors duration-200 group-hover:text-[#bb0d2f]">
-          CampusBuddy
-        </span>
-      </Link>
-
-      <div className="max-w-2xl flex-grow px-12">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const trimmed = searchText.trim();
-
-            router.push(
-              trimmed
-                ? `/search?query=${encodeURIComponent(trimmed)}`
-                : "/search"
-            );
-          }}
-=======
     <nav className="border-b border-gray-100 bg-white">
       <div className="mx-auto flex min-h-[80px] max-w-7xl items-center justify-between px-6 py-4">
         <Link
           href="/"
           className="group flex items-center gap-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
->>>>>>> 6d8008276ca735e45555d491b83ff67abdefccad
         >
           <div className="h-14 w-14 overflow-hidden rounded-xl shadow-sm transition-all duration-200 group-hover:shadow-md sm:h-16 sm:w-16">
             <Image
@@ -103,25 +68,36 @@ const Navbar = () => {
           </span>
         </Link>
 
-        <div className="hidden flex-1 items-center justify-center px-8 lg:flex">
-          <form onSubmit={handleSearchSubmit} className="w-full max-w-2xl">
-            <div
-              className={`relative rounded-xl border transition-all duration-200 ${
-                isSearchFocused ? "border-gray-400" : "border-transparent"
-              }`}
-            >
-              <input
-                type="text"
-                value={searchText}
-                onChange={(event) => setSearchText(event.target.value)}
-                onFocus={() => setIsSearchFocused(true)}
-                onBlur={() => setIsSearchFocused(false)}
-                className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
-                placeholder="Search courses, professors, topics..."
-              />
-            </div>
-          </form>
-        </div>
+      <div className="max-w-2xl flex-grow px-12">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = searchText.trim();
+
+            router.push(
+              trimmed
+                ? `/search?query=${encodeURIComponent(trimmed)}`
+                : "/search"
+            );
+          }}
+        >
+          <div
+            className={`relative rounded-xl border transition-all duration-200 ${
+              isSearchFocused ? "border-gray-400" : "border-transparent"
+            }`}
+          >
+            <input
+              type="text"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
+              className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
+              placeholder="Search courses, professors, topics..."
+            />
+          </div>
+        </form>
+      </div>
 
         <div className="hidden items-center gap-3 lg:flex">
           <Link
