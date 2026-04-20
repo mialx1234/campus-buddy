@@ -98,10 +98,21 @@ export async function POST(request: Request) {
     const rating = Number(body.rating);
 
     const tags = Array.isArray(body.tags)
-      ? body.tags.filter((tag: unknown): tag is string => typeof tag === "string").map((tag) => tag.trim()).filter(Boolean)
+      ? body.tags
+          .filter((tag: unknown): tag is string => typeof tag === "string")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
       : [];
 
-    if (!professorName || !department || !courseCode || !reviewTitle || !reviewText || !authorName || Number.isNaN(rating)) {
+    if (
+      !professorName ||
+      !department ||
+      !courseCode ||
+      !reviewTitle ||
+      !reviewText ||
+      !authorName ||
+      Number.isNaN(rating)
+    ) {
       return NextResponse.json(
         {
           message:

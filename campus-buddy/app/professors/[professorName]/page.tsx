@@ -27,6 +27,7 @@ type ProfessorReview = {
   rating: number;
   likes?: number;
   tags?: string[];
+  relatedCourse?: string;
 };
 
 const REVIEWS_PER_PAGE = 5;
@@ -65,6 +66,11 @@ export default function ProfessorPage() {
   const [summary, setSummary] = useState<ProfessorSummary | null>(null);
   const [reviews, setReviews] = useState<ProfessorReview[]>([]);
 
+  const currentUsername =
+    typeof window !== "undefined"
+      ? localStorage.getItem("username") || "You"
+      : "You";
+
   useEffect(() => {
     const loadProfessor = async () => {
       setIsLoading(true);
@@ -73,7 +79,7 @@ export default function ProfessorPage() {
       try {
         const [summaryResponse, reviewsResponse] = await Promise.all([
           fetch(`/api/professors?search=${encodeURIComponent(professorName)}`),
-          fetch(`/api/professors/${encodeURIComponent(professorName)}/reviews`),
+          fetch(`/api/professor-reviews?professorName=${encodeURIComponent(professorName)}&limit=100`),
         ]);
 
         if (!summaryResponse.ok) {
@@ -153,6 +159,52 @@ export default function ProfessorPage() {
   const totalReviews = Number(summary?.totalReviewCount ?? reviews.length ?? 0);
   const averageRating = Number(summary?.averageRating ?? 0);
   const department = summary?.department ?? "";
+
+  const handleSaveReview = async (
+    reviewId: string,
+    payload: {
+      reviewTitle: string;
+      reviewText: string;
+      rating: number;
+      tags: string[];
+    }
+  ) => {
+    const response = await fetch(`/api/professor-reviews/${encodeURIComponent(reviewId)}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "x-username": currentUsername,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to update review.");
+    }
+
+    setReviews((prev) =>
+      prev.map((review) =>
+        review.id === reviewId ? ({ ...review, ...(data as ProfessorReview) } as ProfessorReview) : review
+      )
+    );
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    const response = await fetch(`/api/professor-reviews/${encodeURIComponent(reviewId)}`, {
+      method: "DELETE",
+      headers: {
+        "x-username": currentUsername,
+      },
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to delete review.");
+    }
+
+    setReviews((prev) => prev.filter((review) => review.id !== reviewId));
+  };
 
   if (isLoading) {
     return (
@@ -288,6 +340,7 @@ export default function ProfessorPage() {
               paginatedReviews.map((review) => (
                 <ReviewCard
                   key={review.id}
+                  reviewId={review.id}
                   title={review.reviewTitle}
                   description={review.reviewText}
                   author={review.author}
@@ -296,6 +349,9 @@ export default function ProfessorPage() {
                   tags={Array.isArray(review.tags) ? review.tags : []}
                   initialLikes={Number(review.likes ?? 0)}
                   canReply={isLoggedIn}
+                  canManage={isLoggedIn && review.author.trim() === currentUsername.trim()}
+                  onSaveEdit={(payload) => handleSaveReview(review.id, payload)}
+                  onDelete={() => handleDeleteReview(review.id)}
                 />
               ))
             ) : (

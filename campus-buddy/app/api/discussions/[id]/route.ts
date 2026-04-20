@@ -62,6 +62,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
     }
 
+    const requester = request.headers.get("x-username")?.trim();
+    if (!requester) {
+      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    }
+
     const body = await request.json();
     const updates: Record<string, unknown> = {};
 
@@ -96,6 +101,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
 
     await connectMongoDB();
+
+    const existingPost = await Post.findById(id).lean();
+    if (!existingPost) {
+      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
+    }
+
+    if (String(existingPost.authorName ?? "").trim() !== requester) {
+      return NextResponse.json(
+        { message: "You can only edit your own discussion." },
+        { status: 403 }
+      );
+    }
+
     const updated = await Post.findByIdAndUpdate(id, updates, { new: true }).lean();
 
     if (!updated) {
@@ -109,20 +127,33 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
     }
 
-    await connectMongoDB();
-    const deleted = await Post.findByIdAndDelete(id).lean();
+    const requester = request.headers.get("x-username")?.trim();
+    if (!requester) {
+      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    }
 
-    if (!deleted) {
+    await connectMongoDB();
+
+    const existingPost = await Post.findById(id).lean();
+    if (!existingPost) {
       return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
     }
 
+    if (String(existingPost.authorName ?? "").trim() !== requester) {
+      return NextResponse.json(
+        { message: "You can only delete your own discussion." },
+        { status: 403 }
+      );
+    }
+
+    await Post.findByIdAndDelete(id);
     await Comment.deleteMany({ postId: id });
 
     return NextResponse.json({ message: "Discussion deleted." });
