@@ -98,6 +98,25 @@ const Navbar = () => {
           </div>
         </form>
       </div>
+        <div className="hidden flex-1 items-center justify-center px-8 lg:flex">
+          <form onSubmit={handleSearchSubmit} className="w-full max-w-2xl">
+            <div
+              className={`relative rounded-xl border transition-all duration-200 ${
+                isSearchFocused ? "border-gray-400" : "border-transparent"
+              }`}
+            >
+              <input
+                type="text"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                className="w-full rounded-xl bg-[#f3f4f6] px-6 py-3 text-sm text-gray-700 placeholder-gray-500 transition-colors focus:outline-none"
+                placeholder="Search courses, professors, topics..."
+              />
+            </div>
+          </form>
+        </div>
 
         <div className="hidden items-center gap-3 lg:flex">
           <Link
