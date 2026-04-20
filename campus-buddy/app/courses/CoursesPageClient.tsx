@@ -9,9 +9,11 @@ import { CourseLevelSection } from "../components/course-level-section";
 type ApiCourse = {
   code: string;
   title: string;
-  professor?: string;
+  description?: string;
   department?: string;
-  averageRating?: number;
+  rating?: number;
+  discussions?: number;
+  professors?: string[];
 };
 
 type CourseCardData = {
@@ -57,14 +59,6 @@ const compareLevelOrder = (a: string, b: string) => {
   };
 
   return getRank(a) - getRank(b);
-};
-
-const splitProfessors = (value?: string) => {
-  if (!value?.trim()) return [];
-  return value
-    .split(/[,&/]|\band\b/gi)
-    .map((part) => part.trim())
-    .filter(Boolean);
 };
 
 export default function CoursesPageClient() {
@@ -130,19 +124,29 @@ export default function CoursesPageClient() {
       }
 
       const courseDepartment = course.department?.trim() || courseCode.split(" ")[0];
-      const professors = splitProfessors(course.professor);
-      const numericRating = Number(course.averageRating ?? 0);
+      const professors = Array.isArray(course.professors) ? course.professors : [];
+      const numericRating = Number(course.rating ?? 0);
+      const discussionCount = Number(course.discussions ?? 0);
 
       const mappedCourse: CourseCardData = {
         courseCode,
         courseName,
         description: `${courseName} (${courseDepartment})`,
-        rating: Number.isFinite(numericRating) ? Math.round(numericRating * 10) / 10 : 0,
-        discussions: 0,
+        rating: Number.isFinite(numericRating)
+          ? Math.round(numericRating * 10) / 10
+          : 0,
+        discussions: Number.isFinite(discussionCount) ? discussionCount : 0,
         professors,
       };
 
       const level = getLevelLabel(courseCode);
+
+      const searchPool = [
+        courseCode,
+        courseName,
+        courseDepartment,
+        ...professors,
+      ];
 
       const departmentMatch =
         selectedDepartment === "All" ||
@@ -151,9 +155,7 @@ export default function CoursesPageClient() {
 
       const searchMatch =
         !searchQuery ||
-        [courseCode, courseName, courseDepartment, ...professors].some((value) =>
-          value.toLowerCase().includes(searchQuery)
-        );
+        searchPool.some((value) => value.toLowerCase().includes(searchQuery));
 
       if (!departmentMatch || !searchMatch) {
         return;
@@ -176,7 +178,9 @@ export default function CoursesPageClient() {
           level,
           {
             subtitle: data.subtitle,
-            courses: data.courses.sort((a, b) => a.courseCode.localeCompare(b.courseCode)),
+            courses: data.courses.sort((a, b) =>
+              a.courseCode.localeCompare(b.courseCode)
+            ),
           },
         ])
     );

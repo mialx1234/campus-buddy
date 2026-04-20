@@ -6,7 +6,7 @@ import Footer from "./components/Footer";
 import DiscussionCard from "./components/DiscussionCard";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Star, TrendingUp, PlusCircle, ChevronDown } from "lucide-react";
+import { ArrowRight, Star, TrendingUp, ChevronDown } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 
 type CourseSummary = {
@@ -70,12 +70,13 @@ type DiscussionApiItem = {
 
 export default function Home() {
   const { isLoggedIn } = useAuth();
-  const [currentUsername, setCurrentUsername] = useState("You");
   const [discussions, setDiscussions] = useState<Discussion[]>([]);
   const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
   const [popularCourses, setPopularCourses] = useState<CourseSummary[]>([]);
   const [allCourses, setAllCourses] = useState<CourseSummary[]>([]);
   const [isTopProfessorsLoading, setIsTopProfessorsLoading] = useState(true);
+  const [discussionError, setDiscussionError] = useState("");
+  const [discussionLoading, setDiscussionLoading] = useState(false);
 
   const [courseSearch, setCourseSearch] = useState("");
   const [isCourseDropdownOpen, setIsCourseDropdownOpen] = useState(false);
@@ -89,30 +90,30 @@ export default function Home() {
   });
 
   useEffect(() => {
-    const username = localStorage.getItem("username") || "You";
-    setCurrentUsername(username);
-
     const loadInitialData = async () => {
       try {
-        const [discussionResponse, professorResponse, courseResponse] = await Promise.all([
-          fetch("/api/discussions?limit=4"),
-          fetch("/api/professors"),
-          fetch("/api/courses"),
-        ]);
+        const [discussionResponse, professorResponse, courseResponse] =
+          await Promise.all([
+            fetch("/api/discussions?limit=4"),
+            fetch("/api/professors"),
+            fetch("/api/courses"),
+          ]);
 
         if (discussionResponse.ok) {
           const discussionData = await discussionResponse.json();
           const mapped: Discussion[] = Array.isArray(discussionData)
             ? (discussionData as DiscussionApiItem[]).map((discussion) => ({
-              id: String(discussion.id),
-              title: discussion.title,
-              description: discussion.description ?? discussion.content ?? "",
-              author: discussion.author,
-              timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
-              commentCount: discussion.comments ?? 0,
-              votes: discussion.votes ?? discussion.likes ?? 0,
-              tags: Array.isArray(discussion.tags) ? discussion.tags : [],
-            }))
+                id: String(discussion.id),
+                title: discussion.title,
+                description: discussion.description ?? discussion.content ?? "",
+                author: discussion.author,
+                timeAgo: formatTimeAgo(
+                  discussion.timeDate ?? discussion.createdAt
+                ),
+                commentCount: discussion.comments ?? 0,
+                votes: discussion.votes ?? discussion.likes ?? 0,
+                tags: Array.isArray(discussion.tags) ? discussion.tags : [],
+              }))
             : [];
 
           setDiscussions(mapped);
@@ -120,15 +121,17 @@ export default function Home() {
 
         if (professorResponse.ok) {
           const professorData = await professorResponse.json();
-          const mappedProfessors: ProfessorSummary[] = Array.isArray(professorData)
+          const mappedProfessors: ProfessorSummary[] = Array.isArray(
+            professorData
+          )
             ? professorData
-              .map((professor) => ({
-                professorName: String(professor.professorName ?? "").trim(),
-                averageRating: Number(professor.averageRating ?? 0),
-                totalReviewCount: Number(professor.totalReviewCount ?? 0),
-              }))
-              .filter((professor) => professor.professorName)
-              .slice(0, 6)
+                .map((professor) => ({
+                  professorName: String(professor.professorName ?? "").trim(),
+                  averageRating: Number(professor.averageRating ?? 0),
+                  totalReviewCount: Number(professor.totalReviewCount ?? 0),
+                }))
+                .filter((professor) => professor.professorName)
+                .slice(0, 6)
             : [];
 
           setTopProfessors(mappedProfessors);
@@ -138,17 +141,18 @@ export default function Home() {
           const courseData = await courseResponse.json();
           const mappedCourses: CourseSummary[] = Array.isArray(courseData)
             ? courseData
-              .map((course) => ({
-                code: String(course.code ?? "").trim(),
-                title: String(course.title ?? "").trim(),
-              }))
-              .filter((course) => course.code && course.title)
+                .map((course) => ({
+                  code: String(course.code ?? "").trim(),
+                  title: String(course.title ?? "").trim(),
+                }))
+                .filter((course) => course.code && course.title)
             : [];
 
           setAllCourses(mappedCourses);
           setPopularCourses(mappedCourses.slice(0, 6));
         }
       } catch {
+        // ignore for now
       } finally {
         setIsTopProfessorsLoading(false);
       }
@@ -237,29 +241,49 @@ export default function Home() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setDiscussionError("");
 
     const selectedCourseCode = resolveCourseCode();
     if (!selectedCourseCode) {
       setIsCourseDropdownOpen(true);
+      setDiscussionError("Please select a valid course.");
+      return;
+    }
+
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token")
+        : null;
+
+    if (!token) {
+      setDiscussionError("You must be logged in to create a discussion.");
       return;
     }
 
     try {
+      setDiscussionLoading(true);
+
       const response = await fetch("/api/discussions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           title: formData.title,
-          description: formData.description,
-          author: currentUsername,
-          relatedCourse: selectedCourseCode,
-          tags: formData.tag.trim() ? [formData.tag.trim()] : [],
+          content: formData.description,
+          courseCode: selectedCourseCode,
+          tags: [selectedCourseCode, formData.tag.trim()].filter(Boolean),
         }),
       });
 
-      if (!response.ok) return;
-
       const created = await response.json();
+
+      if (!response.ok) {
+        setDiscussionError(created.message || "Failed to create discussion.");
+        return;
+      }
+
       const newDiscussion: Discussion = {
         id: String(created.id),
         title: created.title,
@@ -272,18 +296,20 @@ export default function Home() {
       };
 
       setDiscussions((prev) => [newDiscussion, ...prev]);
-    } catch {
-      return;
-    }
 
-    setFormData({
-      title: "",
-      description: "",
-      course: "",
-      tag: "",
-    });
-    setCourseSearch("");
-    setIsCourseDropdownOpen(false);
+      setFormData({
+        title: "",
+        description: "",
+        course: "",
+        tag: "",
+      });
+      setCourseSearch("");
+      setIsCourseDropdownOpen(false);
+    } catch {
+      setDiscussionError("Something went wrong. Please try again.");
+    } finally {
+      setDiscussionLoading(false);
+    }
   };
 
   return (
@@ -372,7 +398,8 @@ export default function Home() {
               </h2>
 
               <p className="mt-4 max-w-[54ch] text-base leading-7 text-[#374151] sm:text-lg">
-                Ask questions, share advice, and connect your post to the right course.
+                Ask questions, share advice, and connect your post to the right
+                course.
               </p>
 
               <form onSubmit={handleSubmit} className="mt-8 space-y-5">
@@ -470,7 +497,10 @@ export default function Home() {
                     htmlFor="tag"
                     className="mb-2 block text-sm font-semibold text-[#111827]"
                   >
-                    Extra Tag <span className="font-normal text-[#6b7280]">(optional)</span>
+                    Extra Tag{" "}
+                    <span className="font-normal text-[#6b7280]">
+                      (optional)
+                    </span>
                   </label>
                   <input
                     id="tag"
@@ -483,12 +513,19 @@ export default function Home() {
                   />
                 </div>
 
+                {discussionError && (
+                  <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {discussionError}
+                  </div>
+                )}
+
                 <div className="flex justify-end pt-3">
                   <button
                     type="submit"
-                    className="rounded-full bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:scale-[1.02] hover:bg-[#a20b28]"
+                    disabled={discussionLoading}
+                    className="rounded-full bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:scale-[1.02] hover:bg-[#a20b28] disabled:opacity-60"
                   >
-                    Post Discussion
+                    {discussionLoading ? "Posting..." : "Post Discussion"}
                   </button>
                 </div>
               </form>
@@ -557,7 +594,9 @@ export default function Home() {
 
               <div className="space-y-4">
                 {popularCourses.length === 0 ? (
-                  <p className="text-sm text-[#6b7280]">Loading popular courses...</p>
+                  <p className="text-sm text-[#6b7280]">
+                    Loading popular courses...
+                  </p>
                 ) : (
                   popularCourses.map((course) => (
                     <Link
@@ -602,7 +641,9 @@ export default function Home() {
                   topProfessors.map((professor) => (
                     <Link
                       key={professor.professorName}
-                      href={`/professors/${encodeURIComponent(professor.professorName)}`}
+                      href={`/professors/${encodeURIComponent(
+                        professor.professorName
+                      )}`}
                       className="block rounded-xl transition hover:bg-[#f9fafb]"
                     >
                       <div className="flex items-center gap-3 px-3 py-2.5">

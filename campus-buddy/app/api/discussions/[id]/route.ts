@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import connectMongoDB from "@/config/mongodb";
 import Comment from "@/models/commentSchema";
 import Post from "@/models/postSchema";
+import { getUserFromRequest } from "@/lib/auth";
 
 type DiscussionDocument = {
   _id: string;
@@ -34,37 +35,61 @@ const toDiscussion = (post: DiscussionDocument) => ({
   updatedAt: post.updatedAt,
 });
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
     const { id } = await context.params;
+
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
+      return NextResponse.json(
+        { message: "Invalid discussion id." },
+        { status: 400 }
+      );
     }
 
     await connectMongoDB();
     const post = await Post.findById(id).lean();
 
     if (!post) {
-      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Discussion not found." },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json(toDiscussion(post));
   } catch (error) {
     console.error("Failed to fetch discussion:", error);
-    return NextResponse.json({ message: "Failed to fetch discussion." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to fetch discussion." },
+      { status: 500 }
+    );
   }
 }
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
-    const { id } = await context.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
+    const authUser = getUserFromRequest(request);
+
+    if (!authUser) {
+      return NextResponse.json(
+        { message: "Unauthorized." },
+        { status: 401 }
+      );
     }
 
-    const requester = request.headers.get("x-username")?.trim();
-    if (!requester) {
-      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { message: "Invalid discussion id." },
+        { status: 400 }
+      );
     }
 
     const body = await request.json();
@@ -73,7 +98,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (typeof body.title === "string") {
       const title = body.title.trim();
       if (!title) {
-        return NextResponse.json({ message: "title cannot be empty." }, { status: 400 });
+        return NextResponse.json(
+          { message: "title cannot be empty." },
+          { status: 400 }
+        );
       }
       updates.title = title;
     }
@@ -82,7 +110,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (typeof incomingContent === "string") {
       const content = incomingContent.trim();
       if (!content) {
-        return NextResponse.json({ message: "content cannot be empty." }, { status: 400 });
+        return NextResponse.json(
+          { message: "content cannot be empty." },
+          { status: 400 }
+        );
       }
       updates.content = content;
     }
@@ -102,53 +133,71 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     await connectMongoDB();
 
-    const existingPost = await Post.findById(id).lean();
-    if (!existingPost) {
-      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
+    const existing = await Post.findById(id);
+    if (!existing) {
+      return NextResponse.json(
+        { message: "Discussion not found." },
+        { status: 404 }
+      );
     }
 
-    if (String(existingPost.authorName ?? "").trim() !== requester) {
+    if (existing.author?.toString() !== authUser.id) {
       return NextResponse.json(
-        { message: "You can only edit your own discussion." },
+        { message: "Forbidden." },
         { status: 403 }
       );
     }
 
-    const updated = await Post.findByIdAndUpdate(id, updates, { new: true }).lean();
-
-    if (!updated) {
-      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
-    }
+    const updated = await Post.findByIdAndUpdate(id, updates, {
+      new: true,
+    }).lean();
 
     return NextResponse.json(toDiscussion(updated));
   } catch (error) {
     console.error("Failed to update discussion:", error);
-    return NextResponse.json({ message: "Failed to update discussion." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to update discussion." },
+      { status: 500 }
+    );
   }
 }
 
-export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
-    const { id } = await context.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
+    const authUser = getUserFromRequest(request);
+
+    if (!authUser) {
+      return NextResponse.json(
+        { message: "Unauthorized." },
+        { status: 401 }
+      );
     }
 
-    const requester = request.headers.get("x-username")?.trim();
-    if (!requester) {
-      return NextResponse.json({ message: "Missing username." }, { status: 401 });
+    const { id } = await context.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { message: "Invalid discussion id." },
+        { status: 400 }
+      );
     }
 
     await connectMongoDB();
 
-    const existingPost = await Post.findById(id).lean();
-    if (!existingPost) {
-      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
+    const existing = await Post.findById(id);
+    if (!existing) {
+      return NextResponse.json(
+        { message: "Discussion not found." },
+        { status: 404 }
+      );
     }
 
-    if (String(existingPost.authorName ?? "").trim() !== requester) {
+    if (existing.author?.toString() !== authUser.id) {
       return NextResponse.json(
-        { message: "You can only delete your own discussion." },
+        { message: "Forbidden." },
         { status: 403 }
       );
     }
@@ -159,6 +208,9 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     return NextResponse.json({ message: "Discussion deleted." });
   } catch (error) {
     console.error("Failed to delete discussion:", error);
-    return NextResponse.json({ message: "Failed to delete discussion." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to delete discussion." },
+      { status: 500 }
+    );
   }
 }

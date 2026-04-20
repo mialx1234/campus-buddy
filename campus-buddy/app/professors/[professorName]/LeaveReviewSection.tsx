@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useAuth } from "../../AuthProvider";
 
 const TAG_OPTIONS = [
@@ -18,16 +17,29 @@ const TAG_OPTIONS = [
   "Unorganized",
 ];
 
+type ProfessorReview = {
+  id: string;
+  reviewTitle: string;
+  reviewText: string;
+  author: string;
+  timeDate?: string;
+  createdAt?: string;
+  rating: number;
+  likes?: number;
+  tags?: string[];
+};
+
 export default function LeaveReviewSection({
   professorName,
   department,
   defaultCourseCode,
+  onReviewCreated,
 }: {
   professorName: string;
   department: string;
   defaultCourseCode: string;
+  onReviewCreated: (review: ProfessorReview) => void;
 }) {
-  const router = useRouter();
   const { isLoggedIn } = useAuth();
 
   const [reviewTitle, setReviewTitle] = useState("");
@@ -37,11 +49,6 @@ export default function LeaveReviewSection({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  const currentUsername =
-    typeof window !== "undefined"
-      ? localStorage.getItem("username") || "You"
-      : "You";
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -55,10 +62,21 @@ export default function LeaveReviewSection({
     setError("");
 
     try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token")
+          : null;
+
+      if (!token) {
+        setError("You must be logged in to leave a review.");
+        return;
+      }
+
       const response = await fetch("/api/professor-reviews", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           professorName,
@@ -66,7 +84,6 @@ export default function LeaveReviewSection({
           courseCode,
           reviewTitle,
           reviewText,
-          authorName: currentUsername,
           rating,
           tags: selectedTags,
           likes: 0,
@@ -80,13 +97,13 @@ export default function LeaveReviewSection({
         return;
       }
 
+      onReviewCreated(data as ProfessorReview);
+
       setReviewTitle("");
       setReviewText("");
       setCourseCode(defaultCourseCode);
       setRating(5);
       setSelectedTags([]);
-
-      router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {

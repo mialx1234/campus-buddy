@@ -128,6 +128,31 @@ export default function ProfessorPage() {
     void loadProfessor();
   }, [professorName]);
 
+    const handleReviewCreated = (newReview: ProfessorReview) => {
+      setReviews((prev) => [newReview, ...prev]);
+
+      setSummary((prev) => {
+        if (!prev) return prev;
+
+        const previousCount = Number(prev.totalReviewCount ?? 0);
+        const previousAverage = Number(prev.averageRating ?? 0);
+        const nextCount = previousCount + 1;
+        const nextAverage =
+          nextCount === 0
+            ? newReview.rating
+            : (previousAverage * previousCount + newReview.rating) / nextCount;
+
+        return {
+          ...prev,
+          totalReviewCount: nextCount,
+          averageRating: nextAverage,
+        };
+      });
+
+      setCurrentPage(1);
+    };
+
+
   const tagSummary = useMemo(() => {
     const tags = new Set<string>();
     for (const review of reviews) {
@@ -299,6 +324,7 @@ export default function ProfessorPage() {
           professorName={displayName}
           department={department}
           defaultCourseCode={coursesTaught[0] ?? ""}
+          onReviewCreated={handleReviewCreated}
         />
 
         <section className="mt-8 rounded-3xl bg-white p-8 shadow-sm">

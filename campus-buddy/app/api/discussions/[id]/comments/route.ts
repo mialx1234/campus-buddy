@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import connectMongoDB from "@/config/mongodb";
 import Comment from "@/models/commentSchema";
 import Post from "@/models/postSchema";
+import { getUserFromRequest } from "@/lib/auth";
 
 type CommentDocument = {
   _id: string;
@@ -24,37 +25,64 @@ const toComment = (comment: CommentDocument) => ({
   updatedAt: comment.updatedAt,
 });
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
     const { id } = await context.params;
+
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
+      return NextResponse.json(
+        { message: "Invalid discussion id." },
+        { status: 400 }
+      );
     }
 
     await connectMongoDB();
-    const comments = await Comment.find({ postId: id }).sort({ createdAt: 1 }).lean();
+    const comments = await Comment.find({ postId: id })
+      .sort({ createdAt: 1 })
+      .lean();
 
     return NextResponse.json(comments.map(toComment));
   } catch (error) {
     console.error("Failed to fetch comments:", error);
-    return NextResponse.json({ message: "Failed to fetch comments." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to fetch comments." },
+      { status: 500 }
+    );
   }
 }
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
   try {
+    const authUser = getUserFromRequest(request);
+
+    if (!authUser) {
+      return NextResponse.json(
+        { message: "Unauthorized." },
+        { status: 401 }
+      );
+    }
+
     const { id } = await context.params;
+
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: "Invalid discussion id." }, { status: 400 });
+      return NextResponse.json(
+        { message: "Invalid discussion id." },
+        { status: 400 }
+      );
     }
 
     const body = await request.json();
-    const authorName = (body.authorName ?? body.author)?.trim();
     const commentBody = body.body?.trim();
 
-    if (!authorName || !commentBody) {
+    if (!commentBody) {
       return NextResponse.json(
-        { message: "author and body are required to create a comment." },
+        { message: "body is required to create a comment." },
         { status: 400 }
       );
     }
@@ -63,13 +91,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const post = await Post.findById(id).lean();
     if (!post) {
-      return NextResponse.json({ message: "Discussion not found." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Discussion not found." },
+        { status: 404 }
+      );
     }
 
     const comment = await Comment.create({
       postId: id,
-      authorName,
-      author: mongoose.Types.ObjectId.isValid(body.authorId) ? body.authorId : undefined,
+      authorName: authUser.username,
+      author: mongoose.Types.ObjectId.isValid(authUser.id)
+        ? authUser.id
+        : undefined,
       body: commentBody,
     });
 
@@ -78,6 +111,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(toComment(comment.toObject()), { status: 201 });
   } catch (error) {
     console.error("Failed to create comment:", error);
-    return NextResponse.json({ message: "Failed to create comment." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to create comment." },
+      { status: 500 }
+    );
   }
 }

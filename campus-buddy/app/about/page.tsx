@@ -24,7 +24,7 @@ const teamMembers = [
         major: "Computer Science",
         email: "jja44841@uga.edu",
         github: "https://github.com/jordonadams04",
-        linkedin: "https://www.linkedin.com/",
+        linkedin: "www.linkedin.com/in/jordon-adams-07b4ab297httwwps",
     },
     {
         name: "Mia Liang",

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Navbar from "../../components/Navbar";
 import { useAuth } from "../../AuthProvider";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Footer from "../../components/Footer";
 
 type DiscussionApiItem = {
@@ -28,6 +28,7 @@ type CommentApiItem = {
   body: string;
   timeDate?: string;
   createdAt?: string;
+  updatedAt?: string;
 };
 
 type Comment = {
@@ -55,7 +56,6 @@ const formatTimeAgo = (dateValue?: string) => {
 export default function DiscussionDetailPage() {
   const { isLoggedIn } = useAuth();
   const params = useParams();
-  const router = useRouter();
   const discussionId = decodeURIComponent(params.discussionId as string);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -63,19 +63,20 @@ export default function DiscussionDetailPage() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentCount, setCommentCount] = useState(0);
   const [commentText, setCommentText] = useState("");
+  const [commentError, setCommentError] = useState("");
+  const [commentLoading, setCommentLoading] = useState(false);
 
-  const [isEditingDiscussion, setIsEditingDiscussion] = useState(false);
-  const [editTitle, setEditTitle] = useState("");
-  const [editDescription, setEditDescription] = useState("");
+  const [editingDiscussion, setEditingDiscussion] = useState(false);
+  const [editedDiscussionTitle, setEditedDiscussionTitle] = useState("");
+  const [editedDiscussionBody, setEditedDiscussionBody] = useState("");
   const [discussionActionError, setDiscussionActionError] = useState("");
-  const [isSavingDiscussion, setIsSavingDiscussion] = useState(false);
-  const [isDeletingDiscussion, setIsDeletingDiscussion] = useState(false);
+  const [discussionActionLoading, setDiscussionActionLoading] = useState(false);
 
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [editCommentBody, setEditCommentBody] = useState("");
-  const [commentActionError, setCommentActionError] = useState("");
-  const [isSavingComment, setIsSavingComment] = useState(false);
-  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [editedCommentText, setEditedCommentText] = useState("");
+
+  const currentUsername =
+    typeof window !== "undefined" ? localStorage.getItem("username") || "" : "";
 
   useEffect(() => {
     const loadDiscussion = async () => {
@@ -93,11 +94,15 @@ export default function DiscussionDetailPage() {
           return;
         }
 
-        const discussionData = (await discussionResponse.json()) as DiscussionApiItem;
+        const discussionData =
+          (await discussionResponse.json()) as DiscussionApiItem;
+
         setDiscussion(discussionData);
-        setEditTitle(discussionData.title ?? "");
-        setEditDescription(discussionData.description ?? discussionData.content ?? "");
-        setCommentCount(typeof discussionData?.comments === "number" ? discussionData.comments : 0);
+        setCommentCount(
+          typeof discussionData?.comments === "number"
+            ? discussionData.comments
+            : 0
+        );
 
         if (commentsResponse.ok) {
           const commentsData = await commentsResponse.json();
@@ -106,7 +111,9 @@ export default function DiscussionDetailPage() {
                 id: String(comment.id),
                 author: comment.author,
                 body: comment.body,
-                timestamp: formatTimeAgo(comment.timeDate ?? comment.createdAt),
+                timestamp: formatTimeAgo(
+                  comment.timeDate ?? comment.createdAt ?? comment.updatedAt
+                ),
               }))
             : [];
 
@@ -127,158 +134,39 @@ export default function DiscussionDetailPage() {
     void loadDiscussion();
   }, [discussionId]);
 
-  const currentUsername =
-    typeof window !== "undefined"
-      ? localStorage.getItem("username") || "You"
-      : "You";
-
-  const courseCode = useMemo(() => discussion?.relatedCourse?.trim(), [discussion?.relatedCourse]);
-
-  const canManageDiscussion =
-    isLoggedIn && !!discussion && discussion.author.trim() === currentUsername.trim();
+  const courseCode = useMemo(
+    () => discussion?.relatedCourse?.trim(),
+    [discussion?.relatedCourse]
+  );
 
   const handleAddComment = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    setCommentError("");
+
+    const trimmedComment = commentText.trim();
+    if (!trimmedComment) return;
 
     try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ author: currentUsername, body: commentText.trim() }),
-      });
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
-      if (!response.ok) {
+      if (!token) {
+        setCommentError("You must be logged in to comment.");
         return;
       }
 
-      const created = (await response.json()) as CommentApiItem;
-      const newComment: Comment = {
-        id: String(created.id),
-        author: created.author,
-        body: created.body,
-        timestamp: formatTimeAgo(created.timeDate ?? created.createdAt),
-      };
+      setCommentLoading(true);
 
-      setComments((prev) => [...prev, newComment]);
-      setCommentCount((prev) => prev + 1);
-      setCommentText("");
-    } catch {
-      return;
-    }
-  };
-
-  const handleSaveDiscussion = async () => {
-    if (!discussion) return;
-    if (!editTitle.trim() || !editDescription.trim()) {
-      setDiscussionActionError("Title and discussion content cannot be empty.");
-      return;
-    }
-
-    setIsSavingDiscussion(true);
-    setDiscussionActionError("");
-
-    try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-username": currentUsername,
-        },
-        body: JSON.stringify({
-          title: editTitle.trim(),
-          description: editDescription.trim(),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setDiscussionActionError(data.message || "Failed to update discussion.");
-        return;
-      }
-
-      setDiscussion(data as DiscussionApiItem);
-      setIsEditingDiscussion(false);
-    } catch {
-      setDiscussionActionError("Something went wrong while updating the discussion.");
-    } finally {
-      setIsSavingDiscussion(false);
-    }
-  };
-
-  const handleDeleteDiscussion = async () => {
-    if (!discussion) return;
-
-    const confirmed = window.confirm("Are you sure you want to delete this discussion?");
-    if (!confirmed) return;
-
-    setIsDeletingDiscussion(true);
-    setDiscussionActionError("");
-
-    try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}`, {
-        method: "DELETE",
-        headers: {
-          "x-username": currentUsername,
-        },
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setDiscussionActionError(data.message || "Failed to delete discussion.");
-        return;
-      }
-
-      router.push(courseCode ? `/courses/${encodeURIComponent(courseCode)}` : "/courses");
-      router.refresh();
-    } catch {
-      setDiscussionActionError("Something went wrong while deleting the discussion.");
-    } finally {
-      setIsDeletingDiscussion(false);
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setEditTitle(discussion?.title ?? "");
-    setEditDescription(discussion?.description ?? discussion?.content ?? "");
-    setDiscussionActionError("");
-    setIsEditingDiscussion(false);
-  };
-
-  const handleStartEditComment = (comment: Comment) => {
-    setEditingCommentId(comment.id);
-    setEditCommentBody(comment.body);
-    setCommentActionError("");
-  };
-
-  const handleCancelEditComment = () => {
-    setEditingCommentId(null);
-    setEditCommentBody("");
-    setCommentActionError("");
-  };
-
-  const handleSaveComment = async (commentId: string) => {
-    if (!editCommentBody.trim()) {
-      setCommentActionError("Comment cannot be empty.");
-      return;
-    }
-
-    setIsSavingComment(true);
-    setCommentActionError("");
-
-    try {
       const response = await fetch(
-        `/api/discussions/${encodeURIComponent(discussionId)}/comments/${encodeURIComponent(commentId)}`,
+        `/api/discussions/${encodeURIComponent(discussionId)}/comments`,
         {
-          method: "PATCH",
+          method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-username": currentUsername,
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            body: editCommentBody.trim(),
+            body: trimmedComment,
           }),
         }
       );
@@ -286,68 +174,222 @@ export default function DiscussionDetailPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        setCommentActionError(data.message || "Failed to update comment.");
+        setCommentError(data.message || "Failed to add comment.");
         return;
       }
 
-      const updated = data as CommentApiItem;
-      setComments((prev) =>
-        prev.map((comment) =>
-          comment.id === commentId
-            ? {
-                ...comment,
-                body: updated.body,
-                timestamp: formatTimeAgo(updated.timeDate ?? updated.createdAt),
-              }
-            : comment
-        )
-      );
+      const created = data as CommentApiItem;
+      const newComment: Comment = {
+        id: String(created.id),
+        author: created.author,
+        body: created.body,
+        timestamp: formatTimeAgo(
+          created.timeDate ?? created.createdAt ?? created.updatedAt
+        ),
+      };
 
-      setEditingCommentId(null);
-      setEditCommentBody("");
+      setComments((prev) => [...prev, newComment]);
+      setCommentCount((prev) => prev + 1);
+      setCommentText("");
     } catch {
-      setCommentActionError("Something went wrong while updating the comment.");
+      setCommentError("Something went wrong. Please try again.");
     } finally {
-      setIsSavingComment(false);
+      setCommentLoading(false);
     }
   };
 
   const handleDeleteComment = async (commentId: string) => {
-    const confirmed = window.confirm("Are you sure you want to delete this comment?");
-    if (!confirmed) return;
-
-    setDeletingCommentId(commentId);
-    setCommentActionError("");
-
     try {
-      const response = await fetch(
-        `/api/discussions/${encodeURIComponent(discussionId)}/comments/${encodeURIComponent(commentId)}`,
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setCommentError("You must be logged in to delete a comment.");
+        return;
+      }
+
+      const res = await fetch(
+        `/api/discussions/${discussionId}/comments/${commentId}`,
         {
           method: "DELETE",
           headers: {
-            "x-username": currentUsername,
+            Authorization: `Bearer ${token}`,
           },
         }
       );
 
-      const data = await response.json();
+      const data = await res.json().catch(() => null);
 
-      if (!response.ok) {
-        setCommentActionError(data.message || "Failed to delete comment.");
+      if (!res.ok) {
+        setCommentError(data?.message || "Failed to delete comment.");
         return;
       }
 
-      setComments((prev) => prev.filter((comment) => comment.id !== commentId));
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
       setCommentCount((prev) => Math.max(prev - 1, 0));
-
-      if (editingCommentId === commentId) {
-        setEditingCommentId(null);
-        setEditCommentBody("");
-      }
     } catch {
-      setCommentActionError("Something went wrong while deleting the comment.");
+      setCommentError("Delete failed.");
+    }
+  };
+
+  const handleEditComment = async (commentId: string) => {
+    const trimmed = editedCommentText.trim();
+    if (!trimmed) {
+      setCommentError("Comment body cannot be empty.");
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setCommentError("You must be logged in to edit a comment.");
+        return;
+      }
+
+      const res = await fetch(
+        `/api/discussions/${discussionId}/comments/${commentId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            body: trimmed,
+          }),
+        }
+      );
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setCommentError(data?.message || "Failed to edit comment.");
+        return;
+      }
+
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? {
+                ...c,
+                body: trimmed,
+                timestamp: formatTimeAgo(data?.updatedAt ?? data?.createdAt),
+              }
+            : c
+        )
+      );
+
+      setEditingCommentId(null);
+      setEditedCommentText("");
+      setCommentError("");
+    } catch {
+      setCommentError("Edit failed.");
+    }
+  };
+
+  const handleStartEditDiscussion = () => {
+    if (!discussion) return;
+
+    setEditedDiscussionTitle(discussion.title);
+    setEditedDiscussionBody(discussion.description ?? discussion.content ?? "");
+    setDiscussionActionError("");
+    setEditingDiscussion(true);
+  };
+
+  const handleEditDiscussion = async () => {
+    if (!discussion) return;
+
+    const trimmedTitle = editedDiscussionTitle.trim();
+    const trimmedBody = editedDiscussionBody.trim();
+
+    if (!trimmedTitle || !trimmedBody) {
+      setDiscussionActionError("Title and discussion body cannot be empty.");
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setDiscussionActionError(
+          "You must be logged in to edit this discussion."
+        );
+        return;
+      }
+
+      setDiscussionActionLoading(true);
+      setDiscussionActionError("");
+
+      const res = await fetch(`/api/discussions/${discussionId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          content: trimmedBody,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setDiscussionActionError(data.message || "Failed to update discussion.");
+        return;
+      }
+
+      setDiscussion((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: data.title,
+              description: data.description ?? data.content ?? "",
+              content: data.content ?? data.description ?? "",
+            }
+          : prev
+      );
+
+      setEditingDiscussion(false);
+    } catch {
+      setDiscussionActionError(
+        "Something went wrong while updating the discussion."
+      );
     } finally {
-      setDeletingCommentId(null);
+      setDiscussionActionLoading(false);
+    }
+  };
+
+  const handleDeleteDiscussion = async () => {
+    try {
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        setDiscussionActionError(
+          "You must be logged in to delete this discussion."
+        );
+        return;
+      }
+
+      const res = await fetch(`/api/discussions/${discussionId}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        setDiscussionActionError(data?.message || "Failed to delete discussion.");
+        return;
+      }
+
+      window.location.href = "/courses";
+    } catch {
+      setDiscussionActionError(
+        "Something went wrong while deleting the discussion."
+      );
     }
   };
 
@@ -356,7 +398,9 @@ export default function DiscussionDetailPage() {
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Loading discussion...</h1>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Loading discussion...
+          </h1>
         </main>
         <Footer />
       </div>
@@ -368,8 +412,12 @@ export default function DiscussionDetailPage() {
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Discussion not found</h1>
-          <p className="mt-3 text-slate-600">We couldn&apos;t find this discussion page.</p>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Discussion not found
+          </h1>
+          <p className="mt-3 text-slate-600">
+            We couldn&apos;t find this discussion page.
+          </p>
           <Link
             href="/courses"
             className="mt-6 inline-block rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white"
@@ -388,7 +436,9 @@ export default function DiscussionDetailPage() {
 
       <main className="mx-auto max-w-5xl px-6 py-10">
         <Link
-          href={courseCode ? `/courses/${encodeURIComponent(courseCode)}` : "/courses"}
+          href={
+            courseCode ? `/courses/${encodeURIComponent(courseCode)}` : "/courses"
+          }
           className="mb-6 inline-block text-sm font-medium text-[#BA0C2F] hover:underline"
         >
           {courseCode ? `← Back to ${courseCode}` : "← Back to Courses"}
@@ -399,7 +449,7 @@ export default function DiscussionDetailPage() {
             {courseCode ? `${courseCode} Discussion` : "Campus Discussion"}
           </p>
 
-          {isEditingDiscussion ? (
+          {editingDiscussion ? (
             <div className="mt-4 space-y-4">
               <div>
                 <label className="mb-2 block text-sm font-semibold text-slate-900">
@@ -407,8 +457,8 @@ export default function DiscussionDetailPage() {
                 </label>
                 <input
                   type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
+                  value={editedDiscussionTitle}
+                  onChange={(e) => setEditedDiscussionTitle(e.target.value)}
                   className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
                 />
               </div>
@@ -418,16 +468,46 @@ export default function DiscussionDetailPage() {
                   Discussion
                 </label>
                 <textarea
-                  value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
+                  value={editedDiscussionBody}
+                  onChange={(e) => setEditedDiscussionBody(e.target.value)}
                   rows={6}
                   className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
                 />
               </div>
+
+              {discussionActionError && (
+                <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {discussionActionError}
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleEditDiscussion}
+                  disabled={discussionActionLoading}
+                  className="rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
+                >
+                  {discussionActionLoading ? "Saving..." : "Save Changes"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingDiscussion(false);
+                    setDiscussionActionError("");
+                  }}
+                  className="rounded-lg border border-slate-300 px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           ) : (
             <>
-              <h1 className="mt-2 text-4xl font-bold text-slate-900">{discussion.title}</h1>
+              <h1 className="mt-2 text-4xl font-bold text-slate-900">
+                {discussion.title}
+              </h1>
 
               <div className="mt-4 flex flex-wrap gap-3 text-sm text-slate-500">
                 <span>Posted by {discussion.author}</span>
@@ -436,6 +516,32 @@ export default function DiscussionDetailPage() {
                 <span>•</span>
                 <span>{discussion.votes ?? discussion.likes ?? 0} votes</span>
               </div>
+
+              {discussion.author === currentUsername && (
+                <div className="mt-4 flex gap-4 text-sm">
+                  <button
+                    type="button"
+                    onClick={handleStartEditDiscussion}
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    Edit Discussion
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDeleteDiscussion}
+                    className="font-semibold text-red-600 hover:underline"
+                  >
+                    Delete Discussion
+                  </button>
+                </div>
+              )}
+
+              {discussionActionError && (
+                <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {discussionActionError}
+                </div>
+              )}
 
               <div className="mt-5 flex flex-wrap gap-2">
                 {(discussion.tags ?? []).map((tag) => (
@@ -453,57 +559,6 @@ export default function DiscussionDetailPage() {
               </p>
             </>
           )}
-
-          {canManageDiscussion && (
-            <div className="mt-6 flex flex-wrap gap-3">
-              {isEditingDiscussion ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleSaveDiscussion}
-                    disabled={isSavingDiscussion}
-                    className="rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
-                  >
-                    {isSavingDiscussion ? "Saving..." : "Save Changes"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCancelEdit}
-                    className="rounded-lg border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-700 transition hover:border-[#BA0C2F] hover:text-[#BA0C2F]"
-                  >
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscussionActionError("");
-                      setIsEditingDiscussion(true);
-                    }}
-                    className="rounded-lg bg-[#BA0C2F] px-5 py-3 font-semibold text-white transition hover:bg-[#980a26]"
-                  >
-                    Edit Post
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteDiscussion}
-                    disabled={isDeletingDiscussion}
-                    className="rounded-lg border border-red-300 bg-white px-5 py-3 font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
-                  >
-                    {isDeletingDiscussion ? "Deleting..." : "Delete Post"}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-          {discussionActionError && (
-            <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
-              {discussionActionError}
-            </div>
-          )}
         </section>
 
         <section className="mt-8 rounded-3xl bg-white p-8 shadow-sm">
@@ -514,9 +569,7 @@ export default function DiscussionDetailPage() {
           <div className="space-y-4">
             {comments.length > 0 ? (
               comments.map((comment) => {
-                const canManageComment =
-                  isLoggedIn && comment.author.trim() === currentUsername.trim();
-                const isEditingThisComment = editingCommentId === comment.id;
+                const isOwner = comment.author === currentUsername;
 
                 return (
                   <div
@@ -524,56 +577,67 @@ export default function DiscussionDetailPage() {
                     className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
                   >
                     <div className="flex items-center justify-between">
-                      <p className="font-semibold text-slate-900">{comment.author}</p>
+                      <p className="font-semibold text-slate-900">
+                        {comment.author}
+                      </p>
                       <p className="text-sm text-slate-500">{comment.timestamp}</p>
                     </div>
 
-                    {isEditingThisComment ? (
-                      <div className="mt-3">
+                    {editingCommentId === comment.id ? (
+                      <>
                         <textarea
-                          value={editCommentBody}
-                          onChange={(e) => setEditCommentBody(e.target.value)}
+                          value={editedCommentText}
+                          onChange={(e) => setEditedCommentText(e.target.value)}
+                          className="mt-3 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
                           rows={4}
-                          className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
                         />
-                        <div className="mt-3 flex flex-wrap gap-3">
+
+                        <div className="mt-2 flex gap-3">
                           <button
                             type="button"
-                            onClick={() => handleSaveComment(comment.id)}
-                            disabled={isSavingComment}
-                            className="rounded-lg bg-[#BA0C2F] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
+                            onClick={() => handleEditComment(comment.id)}
+                            className="text-sm font-semibold text-green-600 hover:underline"
                           >
-                            {isSavingComment ? "Saving..." : "Save Comment"}
+                            Save
                           </button>
                           <button
                             type="button"
-                            onClick={handleCancelEditComment}
-                            className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[#BA0C2F] hover:text-[#BA0C2F]"
+                            onClick={() => {
+                              setEditingCommentId(null);
+                              setEditedCommentText("");
+                              setCommentError("");
+                            }}
+                            className="text-sm font-semibold text-gray-500 hover:underline"
                           >
                             Cancel
                           </button>
                         </div>
-                      </div>
+                      </>
                     ) : (
-                      <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
+                      <p className="mt-3 leading-7 text-slate-700">
+                        {comment.body}
+                      </p>
                     )}
 
-                    {canManageComment && !isEditingThisComment && (
-                      <div className="mt-4 flex flex-wrap gap-3">
+                    {isOwner && (
+                      <div className="mt-3 flex gap-3 text-sm">
                         <button
                           type="button"
-                          onClick={() => handleStartEditComment(comment)}
-                          className="rounded-lg bg-[#BA0C2F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#980a26]"
+                          onClick={() => {
+                            setEditingCommentId(comment.id);
+                            setEditedCommentText(comment.body);
+                            setCommentError("");
+                          }}
+                          className="font-semibold text-blue-600 hover:underline"
                         >
-                          Edit Comment
+                          Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteComment(comment.id)}
-                          disabled={deletingCommentId === comment.id}
-                          className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                          className="font-semibold text-red-600 hover:underline"
                         >
-                          {deletingCommentId === comment.id ? "Deleting..." : "Delete Comment"}
+                          Delete
                         </button>
                       </div>
                     )}
@@ -586,12 +650,6 @@ export default function DiscussionDetailPage() {
               </div>
             )}
           </div>
-
-          {commentActionError && (
-            <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
-              {commentActionError}
-            </div>
-          )}
 
           {isLoggedIn ? (
             <form onSubmit={handleAddComment} className="mt-8">
@@ -609,11 +667,19 @@ export default function DiscussionDetailPage() {
                 placeholder="Write your comment here..."
                 className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
               />
+
+              {commentError && (
+                <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {commentError}
+                </div>
+              )}
+
               <button
                 type="submit"
+                disabled={commentLoading}
                 className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
               >
-                Post Comment
+                {commentLoading ? "Posting..." : "Post Comment"}
               </button>
             </form>
           ) : (

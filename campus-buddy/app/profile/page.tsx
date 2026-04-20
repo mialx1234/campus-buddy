@@ -19,20 +19,6 @@ type Post = {
   tags: string[];
 };
 
-type DiscussionApiItem = {
-  id: string;
-  title: string;
-  description?: string;
-  content?: string;
-  author: string;
-  timeDate?: string;
-  createdAt?: string;
-  comments?: number;
-  votes?: number;
-  likes?: number;
-  tags?: string[];
-};
-
 type MiniCourse = {
   id: number | string;
   title: string;
@@ -56,31 +42,34 @@ type CourseOption = {
   title: string;
 };
 
-const formatTimeAgo = (dateValue?: string) => {
-  if (!dateValue) return "Just now";
-  const timestamp = new Date(dateValue).getTime();
-  if (Number.isNaN(timestamp)) return "Just now";
-
-  const seconds = Math.floor((Date.now() - timestamp) / 1000);
-  if (seconds < 60) return "Just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+type MeResponse = {
+  user: {
+    id: string;
+    username: string;
+    email: string;
+    bio?: string;
+    major?: string;
+    followedCourses?: FollowedCourse[];
+    role?: string;
+    createdAt?: string;
+  };
 };
 
 export default function ProfilePage() {
   const router = useRouter();
+
   const [mounted, setMounted] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [activeTab, setActiveTab] = useState("posts");
+
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [currentUsername, setCurrentUsername] = useState("You");
   const [userId, setUserId] = useState<string | null>(null);
   const [bio, setBio] = useState("");
   const [major, setMajor] = useState("");
+  const [joinedAt, setJoinedAt] = useState("");
+  const [profileError, setProfileError] = useState("");
+
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editUsername, setEditUsername] = useState("");
   const [editEmail, setEditEmail] = useState("");
@@ -88,20 +77,11 @@ export default function ProfilePage() {
   const [editMajor, setEditMajor] = useState("");
   const [editCurrentPassword, setEditCurrentPassword] = useState("");
   const [editNewPassword, setEditNewPassword] = useState("");
-  const [profileError, setProfileError] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+
   const [followCourseError, setFollowCourseError] = useState("");
   const [courseSuggestions, setCourseSuggestions] = useState<CourseOption[]>([]);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [postsLoading, setPostsLoading] = useState(true);
-
-  const [followedCourses, setFollowedCourses] = useState<FollowedCourse[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      return JSON.parse(localStorage.getItem("followedCourses") ?? "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [followedCourses, setFollowedCourses] = useState<FollowedCourse[]>([]);
 
   const [newFollowCourseCode, setNewFollowCourseCode] = useState("");
   const [newFollowCourseName, setNewFollowCourseName] = useState("");
@@ -116,40 +96,160 @@ export default function ProfilePage() {
   });
 
   const [posts, setPosts] = useState<Post[]>([]);
+  const [commentCount, setCommentCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
+  }, []);
 
-    const loggedIn = localStorage.getItem("loggedIn");
-    if (loggedIn !== "true") {
-      router.push("/login");
-      return;
-    }
-
-    const storedUsername = localStorage.getItem("username");
-    const storedEmail = localStorage.getItem("email");
-    const storedId = localStorage.getItem("userId");
-    const storedBio = localStorage.getItem("bio") ?? "";
-    const storedMajor = localStorage.getItem("major") ?? "";
-    const storedFollowed = localStorage.getItem("followedCourses");
-
-    if (storedUsername) {
-      setUsername(storedUsername);
-      setCurrentUsername(storedUsername);
-    }
-    if (storedEmail) setEmail(storedEmail);
-    if (storedId) setUserId(storedId);
-    setBio(storedBio);
-    setMajor(storedMajor);
-
-    if (storedFollowed) {
+  useEffect(() => {
+    const loadProfile = async () => {
       try {
-        setFollowedCourses(JSON.parse(storedFollowed));
+        const token = localStorage.getItem("token");
+
+        if (!token) {
+          router.push("/login");
+          return;
+        }
+
+        const response = await fetch("/api/auth/me", {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data: MeResponse = await response.json();
+
+        if (!response.ok || !data?.user) {
+          setProfileError(data && "user" in data ? "" : "Failed to load profile.");
+          router.push("/login");
+          return;
+        }
+
+        setUserId(data.user.id);
+        setUsername(data.user.username);
+        setEmail(data.user.email);
+        setBio(data.user.bio ?? "");
+        setMajor(data.user.major ?? "");
+        setFollowedCourses(data.user.followedCourses ?? []);
+
+        localStorage.setItem("userId", data.user.id);
+
+        if (data.user.createdAt) {
+          setJoinedAt(
+            new Date(data.user.createdAt).toLocaleDateString(undefined, {
+              year: "numeric",
+              month: "long",
+            })
+          );
+        }
       } catch {
-        setFollowedCourses([]);
+        setProfileError("Failed to load profile.");
+      } finally {
+        setLoadingProfile(false);
       }
+    };
+
+    if (mounted) {
+      void loadProfile();
     }
-  }, [router]);
+  }, [mounted, router]);
+
+  useEffect(() => {
+    const loadCommentCount = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const currentUsername = localStorage.getItem("username");
+
+        if (!token || !currentUsername) return;
+
+        const discussionsResponse = await fetch("/api/discussions", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!discussionsResponse.ok) return;
+
+        const discussions = await discussionsResponse.json();
+
+        if (!Array.isArray(discussions) || discussions.length === 0) {
+          setCommentCount(0);
+          return;
+        }
+
+        const commentRequests = discussions.map((discussion: { id: string }) =>
+          fetch(`/api/discussions/${encodeURIComponent(discussion.id)}/comments`)
+            .then((res) => (res.ok ? res.json() : []))
+            .catch(() => [])
+        );
+
+        const allCommentArrays = await Promise.all(commentRequests);
+
+        const total = allCommentArrays.reduce((count, comments) => {
+          if (!Array.isArray(comments)) return count;
+
+          const matching = comments.filter(
+            (comment: { author?: string }) => comment.author === currentUsername
+          ).length;
+
+          return count + matching;
+        }, 0);
+
+        setCommentCount(total);
+      } catch (error) {
+        console.error("Failed to load comment count:", error);
+        setCommentCount(0);
+      }
+    };
+
+    if (mounted) {
+      void loadCommentCount();
+    }
+  }, [mounted]);
+
+  useEffect(() => {
+    const loadPosts = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+
+        const response = await fetch("/api/discussions", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) return;
+
+        const username = localStorage.getItem("username");
+
+        const userPosts = data
+          .filter((post: any) => post.author === username)
+          .map((post: any) => ({
+            id: post.id,
+            title: post.title,
+            description: post.description,
+            author: post.author,
+            timeAgo: "Recently", // optional: improve later
+            commentCount: post.comments,
+            votes: post.votes,
+            tags: post.tags,
+          }));
+
+        setPosts(userPosts);
+      } catch (error) {
+        console.error("Failed to load posts:", error);
+      }
+    };
+
+    if (mounted) {
+      void loadPosts();
+    }
+  }, [mounted]);
 
   useEffect(() => {
     const loadCourseSuggestions = async () => {
@@ -170,64 +270,7 @@ export default function ProfilePage() {
     localStorage.setItem("savedMiniCourses", JSON.stringify(savedMiniCourses));
   }, [savedMiniCourses]);
 
-  useEffect(() => {
-    localStorage.setItem("followedCourses", JSON.stringify(followedCourses));
-  }, [followedCourses]);
-
-  useEffect(() => {
-    const loadMyPosts = async () => {
-      if (!currentUsername || currentUsername === "You") {
-        setPosts([]);
-        setPostsLoading(false);
-        return;
-      }
-
-      setPostsLoading(true);
-
-      try {
-        const response = await fetch("/api/discussions?limit=1000");
-        if (!response.ok) {
-          setPosts([]);
-          return;
-        }
-
-        const data = await response.json();
-        const mapped: Post[] = Array.isArray(data)
-          ? (data as DiscussionApiItem[])
-              .filter(
-                (discussion) =>
-                  String(discussion.author ?? "").trim() === currentUsername.trim()
-              )
-              .map((discussion) => ({
-                id: String(discussion.id),
-                title: discussion.title,
-                description: discussion.description ?? discussion.content ?? "",
-                author: discussion.author,
-                timeAgo: formatTimeAgo(discussion.timeDate ?? discussion.createdAt),
-                commentCount: discussion.comments ?? 0,
-                votes: discussion.votes ?? discussion.likes ?? 0,
-                tags: Array.isArray(discussion.tags) ? discussion.tags : [],
-              }))
-          : [];
-
-        setPosts(mapped);
-      } catch {
-        setPosts([]);
-      } finally {
-        setPostsLoading(false);
-      }
-    };
-
-    void loadMyPosts();
-  }, [currentUsername]);
-
   const handleStartProfileEdit = () => {
-    if (!userId) {
-      const storedId =
-        typeof window !== "undefined" ? localStorage.getItem("userId") : null;
-      if (storedId) setUserId(storedId);
-    }
-
     setEditUsername(username);
     setEditEmail(email);
     setEditBio(bio);
@@ -239,19 +282,14 @@ export default function ProfilePage() {
   const handleCancelProfileEdit = () => {
     setIsEditingProfile(false);
     setProfileError("");
+    setEditCurrentPassword("");
+    setEditNewPassword("");
   };
 
   const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    let currentUserId = userId;
-    if (!currentUserId) {
-      currentUserId =
-        typeof window !== "undefined" ? localStorage.getItem("userId") : null;
-      if (currentUserId) setUserId(currentUserId);
-    }
-
-    if (!currentUserId) {
+    if (!userId) {
       setProfileError("Unable to update profile. User ID is missing.");
       return;
     }
@@ -266,7 +304,7 @@ export default function ProfilePage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          userId: currentUserId,
+          userId,
           username: editUsername,
           email: editEmail,
           bio: editBio,
@@ -277,6 +315,7 @@ export default function ProfilePage() {
       });
 
       const data = await response.json();
+
       if (!response.ok) {
         setProfileError(data.message || "Failed to update profile.");
         return;
@@ -286,11 +325,8 @@ export default function ProfilePage() {
       setEmail(data.user.email);
       setBio(data.user.bio ?? "");
       setMajor(data.user.major ?? "");
-      localStorage.setItem("username", data.user.username);
-      localStorage.setItem("email", data.user.email);
-      localStorage.setItem("bio", data.user.bio ?? "");
-      localStorage.setItem("major", data.user.major ?? "");
-      setCurrentUsername(data.user.username);
+      setFollowedCourses(data.user.followedCourses ?? followedCourses);
+
       setEditCurrentPassword("");
       setEditNewPassword("");
       setIsEditingProfile(false);
@@ -355,12 +391,11 @@ export default function ProfilePage() {
     );
   };
 
-  const handleFollowedCourseRemove = (courseCode: string) => {
-    const next = followedCourses.filter((course) => course.code !== courseCode);
-    setFollowedCourses(next);
+  const persistFollowedCourses = async (next: FollowedCourse[]) => {
+    if (!userId) return;
 
-    if (userId) {
-      fetch("/api/auth/update", {
+    try {
+      const response = await fetch("/api/auth/update", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -371,8 +406,21 @@ export default function ProfilePage() {
           major,
           followedCourses: next,
         }),
-      }).catch(() => null);
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data?.user?.followedCourses) {
+        setFollowedCourses(data.user.followedCourses);
+      }
+    } catch {
     }
+  };
+
+  const handleFollowedCourseRemove = (courseCode: string) => {
+    const next = followedCourses.filter((course) => course.code !== courseCode);
+    setFollowedCourses(next);
+    void persistFollowedCourses(next);
   };
 
   const handleAddFollowedCourse = (event: FormEvent<HTMLFormElement>) => {
@@ -416,21 +464,7 @@ export default function ProfilePage() {
     setNewFollowCourseCode("");
     setNewFollowCourseName("");
     setFollowCourseError("");
-
-    if (userId) {
-      fetch("/api/auth/update", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          username,
-          email,
-          bio,
-          major,
-          followedCourses: next,
-        }),
-      }).catch(() => null);
-    }
+    void persistFollowedCourses(next);
   };
 
   const handleSavedCourseClick = (course: MiniCourse) => {
@@ -441,25 +475,16 @@ export default function ProfilePage() {
     router.push(`/mini-courses?search=${encodeURIComponent(course.title)}`);
   };
 
-  if (!mounted) return null;
-
-  const achievements = [
-    {
-      title: "Top Contributor",
-      subtitle: "50+ helpful posts",
-      bg: "bg-yellow-50",
-    },
-    {
-      title: "Course Creator",
-      subtitle: "Created 3 mini-courses",
-      bg: "bg-blue-50",
-    },
-    {
-      title: "Active Member",
-      subtitle: "200+ comments",
-      bg: "bg-purple-50",
-    },
-  ];
+  if (!mounted || loadingProfile) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc]">
+        <Navbar />
+        <main className="mx-auto max-w-7xl px-6 py-8">
+          <div className="rounded-2xl bg-white p-6 shadow-sm">Loading profile...</div>
+        </main>
+      </div>
+    );
+  }
 
   const tabButtonBase =
     "flex-1 rounded-xl px-4 py-3 text-sm font-bold transition duration-200 ease-in-out";
@@ -484,21 +509,21 @@ export default function ProfilePage() {
               <div>
                 <div className="flex flex-col gap-3">
                   <h1 className="text-4xl font-extrabold text-[#0f172a]">
-                    {username || "CampusBuddy User"}
+                    {username}
                   </h1>
-                  <p className="text-sm text-[#64748b]">
-                    {email || "No email available"}
-                  </p>
+                  <p className="text-sm text-[#64748b]">{email}</p>
                   <p className="mt-4 max-w-3xl text-[#475569]">
-                    {bio ||
-                      "No bio yet. Add something about yourself to personalize your profile."}
+                    {bio || "No bio added yet."}
                   </p>
-                  <p className="mt-3 text-sm text-[#64748b]">
-                    {major ? `${major} Major` : "Major not set yet"}
-                  </p>
-                  <p className="mt-1 text-sm text-[#64748b]">
-                    Joined September 2023
-                  </p>
+                  {major && (
+                    <p className="mt-3 text-sm text-[#64748b]">{major} Major</p>
+                  )}
+                  {joinedAt && (
+                    <p className="mt-1 text-sm text-[#64748b]">Joined {joinedAt}</p>
+                  )}
+                  {profileError && (
+                    <p className="mt-2 text-sm text-red-600">{profileError}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -615,12 +640,12 @@ export default function ProfilePage() {
             </div>
 
             <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
-              <p className="text-3xl font-extrabold">234</p>
+              <p className="text-3xl font-extrabold">{commentCount}</p>
               <p className="mt-2 text-sm text-[#64748b]">Comments</p>
             </div>
 
             <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
-              <p className="text-3xl font-extrabold">12</p>
+              <p className="text-3xl font-extrabold">{savedMiniCourses.length}</p>
               <p className="mt-2 text-sm text-[#64748b]">Resources</p>
             </div>
 
@@ -670,13 +695,9 @@ export default function ProfilePage() {
 
             <div className="space-y-5 transition-all duration-200 ease-in-out">
               {activeTab === "posts" &&
-                (postsLoading ? (
+                (posts.length === 0 ? (
                   <div className="rounded-2xl bg-white p-6 text-gray-500">
-                    Loading your discussions...
-                  </div>
-                ) : posts.length === 0 ? (
-                  <div className="rounded-2xl bg-white p-6 text-gray-500">
-                    You haven’t posted any discussions yet.
+                    No posts yet.
                   </div>
                 ) : (
                   posts.map((post) => (
@@ -863,19 +884,6 @@ export default function ProfilePage() {
                   Follow Course
                 </button>
               </form>
-            </div>
-
-            <div className="rounded-2xl border border-gray-100 bg-white p-6">
-              <h2 className="mb-4 text-xl font-bold">Achievements</h2>
-
-              <div className="space-y-3">
-                {achievements.map((a) => (
-                  <div key={a.title} className={`rounded-2xl p-4 ${a.bg}`}>
-                    <p className="font-bold">{a.title}</p>
-                    <p className="text-sm text-gray-600">{a.subtitle}</p>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </section>

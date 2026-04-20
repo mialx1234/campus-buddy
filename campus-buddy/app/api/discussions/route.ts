@@ -3,8 +3,10 @@ import mongoose from "mongoose";
 
 import connectMongoDB from "@/config/mongodb";
 import Post from "@/models/postSchema";
+import { getUserFromRequest } from "@/lib/auth";
 
-const normalizeCode = (value: string) => value.toUpperCase().replace(/[-\s]+/g, " ").trim();
+const normalizeCode = (value: string) =>
+  value.toUpperCase().replace(/[-\s]+/g, " ").trim();
 
 type DiscussionDocument = {
   _id: string;
@@ -44,7 +46,9 @@ export async function GET(request: Request) {
     const tag = url.searchParams.get("tag")?.trim();
     const search = url.searchParams.get("search")?.trim();
     const limitParam = Number(url.searchParams.get("limit") ?? "50");
-    const limit = Number.isNaN(limitParam) ? 50 : Math.max(1, Math.min(limitParam, 100));
+    const limit = Number.isNaN(limitParam)
+      ? 50
+      : Math.max(1, Math.min(limitParam, 100));
 
     const query: Record<string, unknown> = {};
 
@@ -64,29 +68,50 @@ export async function GET(request: Request) {
       ];
     }
 
-    const posts = await Post.find(query).sort({ createdAt: -1 }).limit(limit).lean();
+    const posts = await Post.find(query)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+
     return NextResponse.json(posts.map(toDiscussion));
   } catch (error) {
     console.error("Failed to fetch discussions:", error);
-    return NextResponse.json({ message: "Failed to fetch discussions." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to fetch discussions." },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: Request) {
   try {
+    const authUser = getUserFromRequest(request);
+
+    if (!authUser) {
+      return NextResponse.json(
+        { message: "Unauthorized." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
 
     const title = body.title?.trim();
     const content = (body.content ?? body.description)?.trim();
-    const authorName = (body.authorName ?? body.author)?.trim();
     const courseCode = (body.courseCode ?? body.relatedCourse)?.trim();
     const tags = Array.isArray(body.tags)
-      ? body.tags.filter((tag: unknown): tag is string => typeof tag === "string").map((tag) => tag.trim()).filter(Boolean)
+      ? body.tags
+          .filter((tag: unknown): tag is string => typeof tag === "string")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
       : [];
 
-    if (!title || !content || !authorName || !courseCode) {
+    if (!title || !content || !courseCode) {
       return NextResponse.json(
-        { message: "title, content/description, author, and related course are required." },
+        {
+          message:
+            "title, content/description, and related course are required.",
+        },
         { status: 400 }
       );
     }
@@ -96,17 +121,29 @@ export async function POST(request: Request) {
     const post = await Post.create({
       title,
       content,
-      authorName,
-      author: mongoose.Types.ObjectId.isValid(body.authorId) ? body.authorId : undefined,
+      authorName: authUser.username,
+      author: mongoose.Types.ObjectId.isValid(authUser.id)
+        ? authUser.id
+        : undefined,
       courseCode: normalizeCode(courseCode),
-      course: mongoose.Types.ObjectId.isValid(body.courseId) ? body.courseId : undefined,
+      course: mongoose.Types.ObjectId.isValid(body.courseId)
+        ? body.courseId
+        : undefined,
       tags,
-      upvotes: typeof body.votes === "number" ? body.votes : typeof body.likes === "number" ? body.likes : 0,
+      upvotes:
+        typeof body.votes === "number"
+          ? body.votes
+          : typeof body.likes === "number"
+          ? body.likes
+          : 0,
     });
 
     return NextResponse.json(toDiscussion(post.toObject()), { status: 201 });
   } catch (error) {
     console.error("Failed to create discussion:", error);
-    return NextResponse.json({ message: "Failed to create discussion." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to create discussion." },
+      { status: 500 }
+    );
   }
 }
