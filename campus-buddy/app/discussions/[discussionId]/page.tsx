@@ -62,6 +62,8 @@ export default function DiscussionDetailPage() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentCount, setCommentCount] = useState(0);
   const [commentText, setCommentText] = useState("");
+  const [commentError, setCommentError] = useState("");
+  const [commentLoading, setCommentLoading] = useState(false);
 
   useEffect(() => {
     const loadDiscussion = async () => {
@@ -79,9 +81,15 @@ export default function DiscussionDetailPage() {
           return;
         }
 
-        const discussionData = (await discussionResponse.json()) as DiscussionApiItem;
+        const discussionData =
+          (await discussionResponse.json()) as DiscussionApiItem;
+
         setDiscussion(discussionData);
-        setCommentCount(typeof discussionData?.comments === "number" ? discussionData.comments : 0);
+        setCommentCount(
+          typeof discussionData?.comments === "number"
+            ? discussionData.comments
+            : 0
+        );
 
         if (commentsResponse.ok) {
           const commentsData = await commentsResponse.json();
@@ -90,7 +98,9 @@ export default function DiscussionDetailPage() {
                 id: String(comment.id),
                 author: comment.author,
                 body: comment.body,
-                timestamp: formatTimeAgo(comment.timeDate ?? comment.createdAt),
+                timestamp: formatTimeAgo(
+                  comment.timeDate ?? comment.createdAt
+                ),
               }))
             : [];
 
@@ -111,29 +121,53 @@ export default function DiscussionDetailPage() {
     void loadDiscussion();
   }, [discussionId]);
 
-  const currentUsername =
-    typeof window !== "undefined"
-      ? localStorage.getItem("username") || "You"
-      : "You";
-
-  const courseCode = useMemo(() => discussion?.relatedCourse?.trim(), [discussion?.relatedCourse]);
+  const courseCode = useMemo(
+    () => discussion?.relatedCourse?.trim(),
+    [discussion?.relatedCourse]
+  );
 
   const handleAddComment = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    setCommentError("");
+
+    const trimmedComment = commentText.trim();
+    if (!trimmedComment) return;
 
     try {
-      const response = await fetch(`/api/discussions/${encodeURIComponent(discussionId)}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ author: currentUsername, body: commentText.trim() }),
-      });
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token")
+          : null;
 
-      if (!response.ok) {
+      if (!token) {
+        setCommentError("You must be logged in to comment.");
         return;
       }
 
-      const created = (await response.json()) as CommentApiItem;
+      setCommentLoading(true);
+
+      const response = await fetch(
+        `/api/discussions/${encodeURIComponent(discussionId)}/comments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            body: trimmedComment,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setCommentError(data.message || "Failed to add comment.");
+        return;
+      }
+
+      const created = data as CommentApiItem;
       const newComment: Comment = {
         id: String(created.id),
         author: created.author,
@@ -145,7 +179,9 @@ export default function DiscussionDetailPage() {
       setCommentCount((prev) => prev + 1);
       setCommentText("");
     } catch {
-      return;
+      setCommentError("Something went wrong. Please try again.");
+    } finally {
+      setCommentLoading(false);
     }
   };
 
@@ -154,7 +190,9 @@ export default function DiscussionDetailPage() {
       <div className="min-h-screen bg-[#f8fafc]">
         <Navbar />
         <main className="mx-auto max-w-5xl px-6 py-10">
-          <h1 className="text-3xl font-bold text-slate-900">Loading discussion...</h1>
+          <h1 className="text-3xl font-bold text-slate-900">
+            Loading discussion...
+          </h1>
         </main>
         <Footer />
       </div>
@@ -190,7 +228,9 @@ export default function DiscussionDetailPage() {
 
       <main className="mx-auto max-w-5xl px-6 py-10">
         <Link
-          href={courseCode ? `/courses/${encodeURIComponent(courseCode)}` : "/courses"}
+          href={
+            courseCode ? `/courses/${encodeURIComponent(courseCode)}` : "/courses"
+          }
           className="mb-6 inline-block text-sm font-medium text-[#BA0C2F] hover:underline"
         >
           {courseCode ? `← Back to ${courseCode}` : "← Back to Courses"}
@@ -242,7 +282,9 @@ export default function DiscussionDetailPage() {
                   className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
                 >
                   <div className="flex items-center justify-between">
-                    <p className="font-semibold text-slate-900">{comment.author}</p>
+                    <p className="font-semibold text-slate-900">
+                      {comment.author}
+                    </p>
                     <p className="text-sm text-slate-500">{comment.timestamp}</p>
                   </div>
                   <p className="mt-3 leading-7 text-slate-700">{comment.body}</p>
@@ -271,11 +313,19 @@ export default function DiscussionDetailPage() {
                 placeholder="Write your comment here..."
                 className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[#BA0C2F] focus:ring-2 focus:ring-[#BA0C2F]/10"
               />
+
+              {commentError && (
+                <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {commentError}
+                </div>
+              )}
+
               <button
                 type="submit"
+                disabled={commentLoading}
                 className="mt-4 rounded-lg bg-[#BA0C2F] px-6 py-3 font-semibold text-white transition hover:bg-[#980a26] disabled:opacity-60"
               >
-                Post Comment
+                {commentLoading ? "Posting..." : "Post Comment"}
               </button>
             </form>
           ) : (

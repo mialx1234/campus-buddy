@@ -40,6 +40,8 @@ export default function LoginPage() {
         return;
       }
 
+      localStorage.setItem("token", data.token);
+
       login();
       localStorage.setItem("userId", data.user.id);
       localStorage.setItem("username", data.user.username);
