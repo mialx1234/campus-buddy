@@ -95,7 +95,8 @@ export default function ProfilePage() {
     }
   });
 
-  const [posts] = useState<Post[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [commentCount, setCommentCount] = useState(0);
 
   useEffect(() => {
     setMounted(true);
@@ -154,6 +155,101 @@ export default function ProfilePage() {
       void loadProfile();
     }
   }, [mounted, router]);
+
+  useEffect(() => {
+    const loadCommentCount = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const currentUsername = localStorage.getItem("username");
+
+        if (!token || !currentUsername) return;
+
+        const discussionsResponse = await fetch("/api/discussions", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!discussionsResponse.ok) return;
+
+        const discussions = await discussionsResponse.json();
+
+        if (!Array.isArray(discussions) || discussions.length === 0) {
+          setCommentCount(0);
+          return;
+        }
+
+        const commentRequests = discussions.map((discussion: { id: string }) =>
+          fetch(`/api/discussions/${encodeURIComponent(discussion.id)}/comments`)
+            .then((res) => (res.ok ? res.json() : []))
+            .catch(() => [])
+        );
+
+        const allCommentArrays = await Promise.all(commentRequests);
+
+        const total = allCommentArrays.reduce((count, comments) => {
+          if (!Array.isArray(comments)) return count;
+
+          const matching = comments.filter(
+            (comment: { author?: string }) => comment.author === currentUsername
+          ).length;
+
+          return count + matching;
+        }, 0);
+
+        setCommentCount(total);
+      } catch (error) {
+        console.error("Failed to load comment count:", error);
+        setCommentCount(0);
+      }
+    };
+
+    if (mounted) {
+      void loadCommentCount();
+    }
+  }, [mounted]);
+
+  useEffect(() => {
+    const loadPosts = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+
+        const response = await fetch("/api/discussions", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) return;
+
+        const username = localStorage.getItem("username");
+
+        const userPosts = data
+          .filter((post: any) => post.author === username)
+          .map((post: any) => ({
+            id: post.id,
+            title: post.title,
+            description: post.description,
+            author: post.author,
+            timeAgo: "Recently", // optional: improve later
+            commentCount: post.comments,
+            votes: post.votes,
+            tags: post.tags,
+          }));
+
+        setPosts(userPosts);
+      } catch (error) {
+        console.error("Failed to load posts:", error);
+      }
+    };
+
+    if (mounted) {
+      void loadPosts();
+    }
+  }, [mounted]);
 
   useEffect(() => {
     const loadCourseSuggestions = async () => {
@@ -318,7 +414,6 @@ export default function ProfilePage() {
         setFollowedCourses(data.user.followedCourses);
       }
     } catch {
-      // ignore
     }
   };
 
@@ -390,24 +485,6 @@ export default function ProfilePage() {
       </div>
     );
   }
-
-  const achievements = [
-    {
-      title: "Top Contributor",
-      subtitle: "50+ helpful posts",
-      bg: "bg-yellow-50",
-    },
-    {
-      title: "Course Creator",
-      subtitle: "Created 3 mini-courses",
-      bg: "bg-blue-50",
-    },
-    {
-      title: "Active Member",
-      subtitle: "200+ comments",
-      bg: "bg-purple-50",
-    },
-  ];
 
   const tabButtonBase =
     "flex-1 rounded-xl px-4 py-3 text-sm font-bold transition duration-200 ease-in-out";
@@ -563,12 +640,12 @@ export default function ProfilePage() {
             </div>
 
             <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
-              <p className="text-3xl font-extrabold">0</p>
+              <p className="text-3xl font-extrabold">{commentCount}</p>
               <p className="mt-2 text-sm text-[#64748b]">Comments</p>
             </div>
 
             <div className="rounded-2xl bg-[#f8fafc] p-6 text-center">
-              <p className="text-3xl font-extrabold">0</p>
+              <p className="text-3xl font-extrabold">{savedMiniCourses.length}</p>
               <p className="mt-2 text-sm text-[#64748b]">Resources</p>
             </div>
 
@@ -807,19 +884,6 @@ export default function ProfilePage() {
                   Follow Course
                 </button>
               </form>
-            </div>
-
-            <div className="rounded-2xl border border-gray-100 bg-white p-6">
-              <h2 className="mb-4 text-xl font-bold">Achievements</h2>
-
-              <div className="space-y-3">
-                {achievements.map((a) => (
-                  <div key={a.title} className={`rounded-2xl p-4 ${a.bg}`}>
-                    <p className="font-bold">{a.title}</p>
-                    <p className="text-sm text-gray-600">{a.subtitle}</p>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectMongoDB from "../../../config/mongodb";
 import Course from "../../../models/courseSchema";
+import Post from "../../../models/postSchema";
 
 const normalizeCode = (value: string) =>
   value.toUpperCase().replace(/[-\s]+/g, " ").trim();
@@ -19,11 +20,19 @@ export async function GET(request: Request) {
 
     try {
       await connectMongoDB();
+
       const course = await Course.findOne({ code: normalizedCode }).lean();
 
       if (!course) {
-        return NextResponse.json({ message: "Course not found." }, { status: 404 });
+        return NextResponse.json(
+          { message: "Course not found." },
+          { status: 404 }
+        );
       }
+
+      const discussionCount = await Post.countDocuments({
+        courseCode: normalizedCode,
+      });
 
       return NextResponse.json({
         code: course.code,
@@ -31,12 +40,15 @@ export async function GET(request: Request) {
         description: course.description ?? "",
         department: course.department ?? "",
         rating: course.rating ?? 0,
-        discussions: course.discussions ?? 0,
+        discussions: discussionCount,
         professors: course.professors ?? [],
       });
     } catch (error) {
       console.error("Failed to fetch course:", error);
-      return NextResponse.json({ message: "Failed to fetch course." }, { status: 500 });
+      return NextResponse.json(
+        { message: "Failed to fetch course." },
+        { status: 500 }
+      );
     }
   }
 
@@ -59,20 +71,31 @@ export async function GET(request: Request) {
       .lean()
       .limit(limit);
 
-    const results = courses.map((course) => ({
-      code: course.code,
-      title: course.title,
-      description: course.description ?? "",
-      department: course.department ?? "",
-      rating: course.rating ?? 0,
-      discussions: course.discussions ?? 0,
-      professors: course.professors ?? [],
-    }));
+    const results = await Promise.all(
+      courses.map(async (course) => {
+        const discussionCount = await Post.countDocuments({
+          courseCode: course.code,
+        });
+
+        return {
+          code: course.code,
+          title: course.title,
+          description: course.description ?? "",
+          department: course.department ?? "",
+          rating: course.rating ?? 0,
+          discussions: discussionCount,
+          professors: course.professors ?? [],
+        };
+      })
+    );
 
     return NextResponse.json(results);
   } catch (error) {
     console.error("Failed to fetch courses:", error);
-    return NextResponse.json({ message: "Failed to fetch courses." }, { status: 500 });
+    return NextResponse.json(
+      { message: "Failed to fetch courses." },
+      { status: 500 }
+    );
   }
 }
 
@@ -85,11 +108,13 @@ export async function POST(request: Request) {
     const description = body.description?.trim() || "";
     const department = body.department?.trim() || "";
     const rating = typeof body.rating === "number" ? body.rating : 0;
-    const discussions = typeof body.discussions === "number" ? body.discussions : 0;
 
     const professors = Array.isArray(body.professors)
       ? body.professors
-          .filter((professor: unknown): professor is string => typeof professor === "string")
+          .filter(
+            (professor: unknown): professor is string =>
+              typeof professor === "string"
+          )
           .map((professor) => professor.trim())
           .filter(Boolean)
       : [];
@@ -119,7 +144,6 @@ export async function POST(request: Request) {
       description,
       department,
       rating,
-      discussions,
       professors,
     });
 
@@ -130,7 +154,7 @@ export async function POST(request: Request) {
         description: newCourse.description ?? "",
         department: newCourse.department ?? "",
         rating: newCourse.rating ?? 0,
-        discussions: newCourse.discussions ?? 0,
+        discussions: 0,
         professors: newCourse.professors ?? [],
       },
       { status: 201 }
@@ -178,13 +202,12 @@ export async function PATCH(request: Request) {
       updates.rating = body.rating;
     }
 
-    if (typeof body.discussions === "number") {
-      updates.discussions = body.discussions;
-    }
-
     if (Array.isArray(body.professors)) {
       updates.professors = body.professors
-        .filter((professor: unknown): professor is string => typeof professor === "string")
+        .filter(
+          (professor: unknown): professor is string =>
+            typeof professor === "string"
+        )
         .map((professor) => professor.trim())
         .filter(Boolean);
     }
@@ -204,13 +227,17 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const discussionCount = await Post.countDocuments({
+      courseCode: updatedCourse.code,
+    });
+
     return NextResponse.json({
       code: updatedCourse.code,
       title: updatedCourse.title,
       description: updatedCourse.description ?? "",
       department: updatedCourse.department ?? "",
       rating: updatedCourse.rating ?? 0,
-      discussions: updatedCourse.discussions ?? 0,
+      discussions: discussionCount,
       professors: updatedCourse.professors ?? [],
     });
   } catch (error: any) {
