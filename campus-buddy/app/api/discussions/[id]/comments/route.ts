@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import Comment from "@/models/commentSchema";
 import Post from "@/models/postSchema";
-import { getUserFromRequest } from "@/lib/auth";
 
 type CommentDocument = {
   _id: string;
@@ -59,14 +59,19 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
+
+    const sessionUser = session.user as {
+      id?: string;
+      name?: string;
+    };
 
     const { id } = await context.params;
 
@@ -99,9 +104,9 @@ export async function POST(
 
     const comment = await Comment.create({
       postId: id,
-      authorName: authUser.username,
-      author: mongoose.Types.ObjectId.isValid(authUser.id)
-        ? authUser.id
+      authorName: sessionUser.name ?? "Unknown User",
+      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
         : undefined,
       body: commentBody,
     });

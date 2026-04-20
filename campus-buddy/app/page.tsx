@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import DiscussionCard from "./components/DiscussionCard";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Star, TrendingUp, ChevronDown } from "lucide-react";
-import { useAuth } from "./AuthProvider";
 
 type CourseSummary = {
   code: string;
@@ -69,7 +69,9 @@ type DiscussionApiItem = {
 };
 
 export default function Home() {
-  const { isLoggedIn } = useAuth();
+  const { status } = useSession();
+  const isLoggedIn = status === "authenticated";
+
   const [discussions, setDiscussions] = useState<Discussion[]>([]);
   const [topProfessors, setTopProfessors] = useState<ProfessorSummary[]>([]);
   const [popularCourses, setPopularCourses] = useState<CourseSummary[]>([]);
@@ -250,12 +252,7 @@ export default function Home() {
       return;
     }
 
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("token")
-        : null;
-
-    if (!token) {
+    if (!isLoggedIn) {
       setDiscussionError("You must be logged in to create a discussion.");
       return;
     }
@@ -267,7 +264,6 @@ export default function Home() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           title: formData.title,

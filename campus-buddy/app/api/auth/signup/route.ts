@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 
 import connectMongoDB from "@/config/mongodb";
 import User from "@/models/userSchema";
@@ -23,17 +22,13 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!process.env.JWT_SECRET) {
-      return NextResponse.json(
-        { message: "JWT_SECRET is not configured." },
-        { status: 500 }
-      );
-    }
-
     await connectMongoDB();
 
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim();
+
     const existingUser = await User.findOne({
-      $or: [{ email: email.trim().toLowerCase() }, { username: username.trim() }],
+      $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
     });
 
     if (existingUser) {
@@ -46,26 +41,14 @@ export async function POST(request: Request) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const newUser = await User.create({
-      username: username.trim(),
-      email: email.trim().toLowerCase(),
+      username: normalizedUsername,
+      email: normalizedEmail,
       password: hashedPassword,
     });
-
-    const token = jwt.sign(
-      {
-        id: String(newUser._id),
-        username: newUser.username,
-        email: newUser.email,
-        role: newUser.role,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
 
     return NextResponse.json(
       {
         message: "User created successfully.",
-        token,
         user: {
           id: String(newUser._id),
           username: newUser.username,

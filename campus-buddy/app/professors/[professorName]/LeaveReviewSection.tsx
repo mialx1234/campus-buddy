@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useAuth } from "../../AuthProvider";
+import { useSession } from "next-auth/react";
 
 const TAG_OPTIONS = [
   "Helpful",
@@ -40,7 +40,8 @@ export default function LeaveReviewSection({
   defaultCourseCode: string;
   onReviewCreated: (review: ProfessorReview) => void;
 }) {
-  const { isLoggedIn } = useAuth();
+  const { status } = useSession();
+  const isLoggedIn = status === "authenticated";
 
   const [reviewTitle, setReviewTitle] = useState("");
   const [reviewText, setReviewText] = useState("");
@@ -62,21 +63,10 @@ export default function LeaveReviewSection({
     setError("");
 
     try {
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("token")
-          : null;
-
-      if (!token) {
-        setError("You must be logged in to leave a review.");
-        return;
-      }
-
       const response = await fetch("/api/professor-reviews", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           professorName,

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 
+import { auth } from "@/auth";
 import connectMongoDB from "@/config/mongodb";
 import Post from "@/models/postSchema";
-import { getUserFromRequest } from "@/lib/auth";
 
 const normalizeCode = (value: string) =>
   value.toUpperCase().replace(/[-\s]+/g, " ").trim();
@@ -85,14 +85,20 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const authUser = getUserFromRequest(request);
+    const session = await auth();
 
-    if (!authUser) {
+    if (!session?.user) {
       return NextResponse.json(
         { message: "Unauthorized." },
         { status: 401 }
       );
     }
+
+    const sessionUser = session.user as {
+      id?: string;
+      name?: string;
+      email?: string;
+    };
 
     const body = await request.json();
 
@@ -121,9 +127,9 @@ export async function POST(request: Request) {
     const post = await Post.create({
       title,
       content,
-      authorName: authUser.username,
-      author: mongoose.Types.ObjectId.isValid(authUser.id)
-        ? authUser.id
+      authorName: sessionUser.name ?? "Unknown User",
+      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
         : undefined,
       courseCode: normalizeCode(courseCode),
       course: mongoose.Types.ObjectId.isValid(body.courseId)
