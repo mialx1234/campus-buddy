@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { Suspense, useEffect, useState, type MouseEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -247,7 +247,7 @@ function CreateMiniCourseModal({ isOpen, onClose, onSubmit, isLoading, existingT
   );
 }
 
-export default function MiniCoursesPage() {
+function MiniCoursesPageContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get("search") ?? "";
   const [activeTopic, setActiveTopic] = useState("All Topics");
@@ -525,5 +525,13 @@ export default function MiniCoursesPage() {
         existingTopics={allTopics}
       />
     </div>
+  );
+}
+
+export default function MiniCoursesPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <MiniCoursesPageContent />
+    </Suspense>
   );
 }

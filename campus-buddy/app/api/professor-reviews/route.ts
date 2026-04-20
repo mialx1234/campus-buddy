@@ -42,6 +42,15 @@ const toProfessorReview = (review: ProfessorReviewDocument) => ({
   updatedAt: review.updatedAt,
 });
 
+const sanitizeTags = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+
+  return (value as unknown[])
+    .filter((tag: unknown): tag is string => typeof tag === "string")
+    .map((tag: string) => tag.trim())
+    .filter(Boolean);
+};
+
 export async function GET(request: Request) {
   try {
     await connectMongoDB();
@@ -105,12 +114,7 @@ export async function POST(request: Request) {
     const reviewText = body.reviewText?.trim();
     const rating = Number(body.rating);
 
-    const tags = Array.isArray(body.tags)
-      ? body.tags
-          .filter((tag: unknown): tag is string => typeof tag === "string")
-          .map((tag) => tag.trim())
-          .filter(Boolean)
-      : [];
+    const tags = sanitizeTags(body.tags);
 
     if (
       !professorName ||
@@ -135,6 +139,12 @@ export async function POST(request: Request) {
 
     await connectMongoDB();
 
+    const authorId =
+      typeof sessionUser.id === "string" &&
+      mongoose.Types.ObjectId.isValid(sessionUser.id)
+        ? sessionUser.id
+        : undefined;
+
     const review = await ProfessorReview.create({
       professorName,
       department,
@@ -142,9 +152,7 @@ export async function POST(request: Request) {
       reviewTitle,
       reviewText,
       authorName: sessionUser.name ?? "Unknown User",
-      author: mongoose.Types.ObjectId.isValid(sessionUser.id)
-        ? sessionUser.id
-        : undefined,
+      author: authorId,
       rating,
       tags,
       likes: 0,
