@@ -55,10 +55,11 @@ const Navbar = () => {
           onSubmit={(event) => {
             event.preventDefault();
             const trimmed = searchText.trim();
+
             router.push(
               trimmed
-                ? `/courses?search=${encodeURIComponent(trimmed)}`
-                : "/courses"
+                ? `/search?query=${encodeURIComponent(trimmed)}`
+                : "/search"
             );
           }}
         >

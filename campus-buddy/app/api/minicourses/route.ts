@@ -1,5 +1,4 @@
 import { NextResponse, NextRequest } from "next/server";
-import mongoose from "mongoose";
 import MiniCourseSubject from "@/models/miniCourseSubjectSchema";
 import connectMongoDB from "@/config/mongodb";
 
@@ -7,7 +6,15 @@ export async function GET(request: NextRequest) {
   try {
     await connectMongoDB();
 
-    const subjects = await MiniCourseSubject.find().sort({ createdAt: -1 });
+    const search = request.nextUrl.searchParams.get("search")?.trim();
+
+    const query = search
+      ? {
+          subject: { $regex: search, $options: "i" },
+        }
+      : {};
+
+    const subjects = await MiniCourseSubject.find(query).sort({ createdAt: -1 });
 
     return NextResponse.json(subjects, { status: 200 });
   } catch (error) {
@@ -33,7 +40,6 @@ export async function POST(request: NextRequest) {
 
     await connectMongoDB();
 
-    // Check if subject already exists (case-insensitive)
     const existingSubject = await MiniCourseSubject.findOne({
       subject: { $regex: `^${subject.trim()}$`, $options: "i" },
     });
@@ -45,7 +51,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create new mini course subject
     const newSubject = new MiniCourseSubject({
       subject: subject.trim(),
     });
