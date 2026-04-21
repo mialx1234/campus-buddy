@@ -80,18 +80,18 @@ Upload image to `/images/` and link it below:
 ## Progress Summary - **Final Week:**  Monday, April 13th -  Sunday, April 19th
 
 ** What we completed this week:**  
-- 
--  
+- We completed all authorization routes and all backend functionalities.
+-  We focused on debuggin the code and removing any issues that we came across throughout the finalization process.
 
 ** Issues / blockers encountered:**  
--  
--  
+-  We encountered some issues with the authentification approach as we were not able to protect certain routes, but the issues were resolved quickly.
+-  An issue that was found was that some screens were not dynamically updating and the pages had to be refreshed, but the issue was corrected.
 
 ** Video preparation plans:**  
--  
--  
+-  Create a brief script that allowed for a smooth demonstration.
+-  Prepared different files to be able to easily demonstrate functionalities.
 ** Presentation preparation plans:**  
--  
--  
+-  We discussed which partner would present which part of the website.
+-  We decided what important features and ascpects to highlight within our presentation.
 ---
 
