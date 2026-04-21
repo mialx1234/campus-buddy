@@ -88,6 +88,7 @@
 ** Video preparation plans:**  
 -  Create a brief script that allowed for a smooth demonstration.
 -  Prepared different files to be able to easily demonstrate functionalities.
+  
 ** Presentation preparation plans:**  
 -  We discussed which partner would present which part of the website.
 -  We decided what important features and ascpects to highlight within our presentation.
