@@ -25,11 +25,14 @@ export function CourseCard({
   isHighlighted = false,
   onClick,
 }: CourseCardProps) {
+  const visibleProfessors = professors.slice(0, 3)
+  const hasMoreProfessors = professors.length > 3
+
   return (
     <article
       onClick={onClick}
       className={cn(
-        "group cursor-pointer overflow-hidden rounded-[1.5rem] border border-[#BA0C2F]/25 bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[#BA0C2F] hover:bg-[#BA0C2F] hover:shadow-[0_18px_40px_rgba(186,12,47,0.22)]",
+        "group cursor-pointer overflow-hidden rounded-[1.5rem] border border-[#BA0C2F]/25 bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-[#BA0C2F] hover:bg-[#BA0C2F] hover:shadow-[0_18px_40px_rgba(107,114,128,0.22)]",
         isHighlighted && "ring-2 ring-[#BA0C2F]/15"
       )}
     >
@@ -67,7 +70,8 @@ export function CourseCard({
             <span className="text-sm text-[#4b5563] transition-colors duration-200 group-hover:text-white/85">
               Professors:
             </span>
-            {professors.map((professor) => (
+
+            {visibleProfessors.map((professor) => (
               <span
                 key={professor}
                 className="rounded-full border border-[#BA0C2F]/12 bg-[#fffafb] px-3 py-1 text-xs font-medium text-[#111827] transition-colors duration-200 group-hover:border-white/20 group-hover:bg-white/10 group-hover:text-white"
@@ -75,6 +79,12 @@ export function CourseCard({
                 {professor}
               </span>
             ))}
+
+            {hasMoreProfessors && (
+              <span className="rounded-full border border-[#BA0C2F]/12 bg-[#fffafb] px-3 py-1 text-xs font-medium text-[#111827] transition-colors duration-200 group-hover:border-white/20 group-hover:bg-white/10 group-hover:text-white">
+                and more...
+              </span>
+            )}
           </div>
         </div>
       </div>

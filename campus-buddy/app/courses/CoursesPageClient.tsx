@@ -127,11 +127,12 @@ export default function CoursesPageClient() {
       const professors = Array.isArray(course.professors) ? course.professors : [];
       const numericRating = Number(course.rating ?? 0);
       const discussionCount = Number(course.discussions ?? 0);
+      const courseDescription = String(course.description ?? "").trim();
 
       const mappedCourse: CourseCardData = {
         courseCode,
         courseName,
-        description: `${courseName} (${courseDepartment})`,
+        description: courseDescription || "No description available.",
         rating: Number.isFinite(numericRating)
           ? Math.round(numericRating * 10) / 10
           : 0,
@@ -145,6 +146,7 @@ export default function CoursesPageClient() {
         courseCode,
         courseName,
         courseDepartment,
+        courseDescription,
         ...professors,
       ];
 
