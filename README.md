@@ -40,7 +40,7 @@ As Project Leader, I contributed to:
 
 ---
 
-## Our Team - Campus Buddy
+## Team - Campus Buddy
 
 | Member Name      | GitHub Username      | Role               |
 |------------------|----------------------|--------------------|
@@ -54,17 +54,11 @@ As Project Leader, I contributed to:
 ## Tech Stack
 
 | Layer | Technology |
-
 |---|---|
-
 | Frontend | React, Next.js App Router, TypeScript |
-
 | Backend | Next.js API Routes, Node.js |
-
 | Database | MongoDB, Mongoose |
-
 | Styling | Tailwind CSS |
-
 | Authentication | Custom authentication / NextAuth-related structure |
 
 ---
